@@ -19,6 +19,7 @@ app.get("/health", (req, res) => {
     })
 })
 
+
 // Génération d'un scénario à partir des données AD
 app.post("/emails/generate", async (req, res) => {
     try {
@@ -43,35 +44,28 @@ app.post("/emails/generate", async (req, res) => {
 
         const scenario = await generateScenario(contexteGemini);
 
-        // 4. Sélectionner un employé pour le test
-        const employeTest = data.employes.find(
-            employe => employe.prenom === "Thomas"
-        );
-
-        if (!employeTest) {
-            throw new Error("Employé de test introuvable");
-        }
-
+        // 4. Fonction de personnalisation
         const personnaliser = (contenu, prenom) => {
             return contenu
                 .replaceAll("{{PRENOM}}", prenom)
                 .replaceAll("{PRENOM}", prenom);
         };
-        // 5. Personnaliser le corps du mail
-        const emailPersonnalise = {
-            objet: scenario.objet_email,
-            texte: personnaliser(scenario.corps_email, employeTest.prenom),
-            html: personnaliser(scenario.html_email, employeTest.prenom)
-        };
 
-        // 6. Retourner le résultat
+        // 5. Personnaliser le scénario pour chaque employé
+        const emailsPersonnalises = data.employes.map(employe => ({
+            prenom: employe.prenom,
+            email: employe.email,
+            objet: scenario.objet_email,
+            texte: personnaliser(scenario.corps_email, employe.prenom),
+            html: personnaliser(scenario.html_email, employe.prenom)
+        }));
+
+        // 6. Retourner les résultats
         res.json({
-            message: "Scénario généré et personnalisé avec succès",
+            message: "Scénarios personnalisés avec succès",
             service: data.contexte.service,
-            nombreDestinataires: data.employes.length,
-            employeTest: employeTest.prenom,
-            scenario,
-            apercu: emailPersonnalise
+            nombreDestinataires: emailsPersonnalises.length,
+            emails: emailsPersonnalises
         });
 
     } catch (error) {
@@ -88,7 +82,8 @@ if (!testEmail) {
     throw new Error("TEST_EMAIL n'est pas configuré");
 }
 
-// Envoi de mails générés et personnalisés
+
+// Envoi de mails générés et personnalisés à partir de la bdd
 app.post("/emails/generate-and-send", async (req, res) => {
     try {
         const {service} = req.body;
@@ -112,45 +107,49 @@ app.post("/emails/generate-and-send", async (req, res) => {
         // 3. Générer le scénario
         const scenario = await generateScenario(contexteGemini);
 
-        // 4. Sélectionner notre employé fictif
-        const employeTest = data.employes.find(
-            employe => employe.prenom === "Thomas"
-        );
-
-        if (!employeTest) {
-            throw new Error("Employé de test introuvable");
-        }
-
-        // 5. Personnaliser le mail
+        // 4. Personnaliser et envoyer un mail à chaque employé
         const personnaliser = (contenu, prenom) => {
             return contenu
                 .replaceAll("{{PRENOM}}", prenom)
                 .replaceAll("{PRENOM}", prenom);
         };
 
-        const texte = personnaliser(
-            scenario.corps_email,
-            employeTest.prenom
-        );
+        const resultats = [];
 
-        const html = personnaliser(
-            scenario.html_email,
-            employeTest.prenom
-        );
+        // on prend un employe différent à chaque tour et on personnalise tout
+        for (const employe of data.employes) {
+            const texte = personnaliser(
+                scenario.corps_email,
+                employe.prenom
+            );
 
-        // 6. Envoyer uniquement à notre adresse de test
-        const info = await sendMail(
-            testEmail,
-            scenario.objet_email,
-            texte,
-            html
-        );
+            const html = personnaliser(
+                scenario.html_email,
+                employe.prenom
+            );
+
+            // on await pour attendre que le premier mail soit envoyé avant de passer au suivant
+            const info = await sendMail(
+                employe.email,
+                scenario.objet_email,
+                texte,
+                html
+            );
+
+            resultats.push({
+                prenom: employe.prenom,
+                email: employe.email,
+                messageId: info.messageId,
+                statut: "envoyé"
+            });
+        }
 
         res.json({
-            message: "Email de test envoyé avec succès",
+            message: "Emails envoyés avec succès",
             mode: "test",
-            employeSimule: employeTest.prenom,
-            messageId: info.messageId,
+            service: data.contexte.service,
+            nombreDestinataires: resultats.length,
+            resultats,
             scenario
         });
 
@@ -162,6 +161,7 @@ app.post("/emails/generate-and-send", async (req, res) => {
         });
     }
 });
+
 
 // Récupération des données d'un service
 app.get("/services/:service", async (req, res) => {
@@ -179,7 +179,8 @@ app.get("/services/:service", async (req, res) => {
     }
 });
 
-// envoi de mails test
+
+// envoi de mails à partir de données reçues
 app.post("/emails/send", async (req, res) => {
     try {
         const info = await sendMail(
@@ -198,7 +199,9 @@ app.post("/emails/send", async (req, res) => {
     }
 });
 
+
 verifyMailer().then(() => console.log('Connexion SMTP réussie')).catch((error) => console.log('Erreur SMTP :', error));
+
 
 // Démarrage du serveur
 app.listen(PORT, () => {
