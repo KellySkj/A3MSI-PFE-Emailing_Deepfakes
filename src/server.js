@@ -117,7 +117,9 @@ app.post("/emails/generate-and-send", async (req, res) => {
         const resultats = [];
 
         // on prend un employe différent à chaque tour et on personnalise tout
-        for (const employe of data.employes) {
+        //for (const employe of data.employes) {
+        // pour les tests
+        for (const employe of data.employes.slice(0, 1)) {
             const texte = personnaliser(
                 scenario.corps_email,
                 employe.prenom
@@ -130,7 +132,9 @@ app.post("/emails/generate-and-send", async (req, res) => {
 
             // on await pour attendre que le premier mail soit envoyé avant de passer au suivant
             const info = await sendMail(
-                employe.email,
+                //pour les tests
+                testEmail,
+                //employe.email,
                 scenario.objet_email,
                 texte,
                 html
@@ -138,7 +142,9 @@ app.post("/emails/generate-and-send", async (req, res) => {
 
             resultats.push({
                 prenom: employe.prenom,
-                email: employe.email,
+                //email: employe.email,
+                //pour les tests
+                email: testEmail,
                 messageId: info.messageId,
                 statut: "envoyé"
             });
