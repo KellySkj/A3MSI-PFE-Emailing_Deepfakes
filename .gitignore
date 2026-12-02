@@ -24,3 +24,5 @@ __pycache__/
 
 # base de données
 *.db
+
+.idea/
