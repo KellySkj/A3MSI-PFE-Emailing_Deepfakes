@@ -9,8 +9,16 @@ from ..data.employees import get_service_contexts, get_employees_by_service
 from ..data.services import get_service_id, update_service_context
 from ..data.campaigns import get_all_campaigns, get_campaign_by_id, create_campaign
 from ..data.tracking import get_campaign_tracking_stats
+from ..data.init_db import initialize_database
 
 app = FastAPI()
+
+# Initialisation automatique de la base de données
+@app.on_event("startup")
+def startup_event():
+    print("Initialisation de la base de données...")
+    initialize_database()
+    print("Base de données prête !")
 
 
 class GenerationRequest(BaseModel):
