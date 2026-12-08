@@ -1,5 +1,6 @@
 import csv
 from .database import get_connection, DATA_DIR
+_UNSET = object()
 
 
 def import_services():
@@ -65,31 +66,42 @@ def get_service_by_id(service_id):
 
 def update_service_context(
     service_id,
-    description=None,
-    logiciels=None,
-    projets=None,
-    contexte=None
+    description=_UNSET,
+    logiciels=_UNSET,
+    projets=_UNSET,
+    contexte=_UNSET
 ):
-    """Met à jour les informations métier d'un service."""
+    updates = {}
+
+    if description is not _UNSET:
+        updates["description"] = description
+
+    if logiciels is not _UNSET:
+        updates["logiciels"] = logiciels
+
+    if projets is not _UNSET:
+        updates["projets"] = projets
+
+    if contexte is not _UNSET:
+        updates["contexte"] = contexte
+
+    if not updates:
+        return
+
+    columns = ", ".join(f"{column} = ?" for column in updates)
+
+    values = list(updates.values())
+    values.extend([service_id])
 
     with get_connection() as conn:
-        result = conn.execute("""
+        conn.execute(
+            f"""
             UPDATE services
-            SET description = ?,
-                logiciels = ?,
-                projets = ?,
-                contexte = ?,
-                updated_at = CURRENT_TIMESTAMP
+            SET {columns}, updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
-        """, (
-            description,
-            logiciels,
-            projets,
-            contexte,
-            service_id
-        ))
-
-        return result.rowcount > 0
+            """,
+            values
+        )
 
 
 if __name__ == "__main__":

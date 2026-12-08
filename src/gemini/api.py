@@ -6,12 +6,34 @@ from typing import Any
 
 from .gemini_service import generate_scenario
 from ..data.employees import get_service_contexts, get_employees_by_service
+from ..data.services import get_service_id, update_service_context
+from ..data.campaigns import get_all_campaigns, get_campaign_by_id, create_campaign
+from ..data.tracking import get_campaign_tracking_stats
 
 app = FastAPI()
 
 
 class GenerationRequest(BaseModel):
     contexte: dict[str, Any]
+
+
+class ServiceUpdateRequest(BaseModel):
+    description: str | None = None
+    logiciels: str | None = None
+    projets: str | None = None
+    contexte: str | None = None
+
+
+class CampaignCreateRequest(BaseModel):
+    service: str
+    titre: str
+    scenario_json: dict[str, Any] | None = None
+    email_subject: str | None = None
+    email_html: str | None = None
+    email_text: str | None = None
+
+
+# --- Concernant les services ---
 
 @app.get("/services/{service}")
 def get_service(service: str):
@@ -40,6 +62,55 @@ def get_service(service: str):
             detail="Impossible de récupérer le service"
         )
 
+
+@app.patch("/services/{service}")
+def update_service(service: str, request: ServiceUpdateRequest):
+    try:
+        # 1. Vérifier que le service existe
+        service_id = get_service_id(service)
+
+        if service_id is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Service introuvable"
+            )
+
+        # 2. Récupérer uniquement les champs transmis
+        updates = request.model_dump(
+            exclude_unset=True
+        )
+
+        if not updates:
+            raise HTTPException(
+                status_code=400,
+                detail="Aucune information à modifier"
+            )
+
+        # 3. Mettre à jour la base SQLite
+        update_service_context(service_id, **updates)
+
+        # 4. Retourner les informations actualisées
+        contexts = get_service_contexts()
+
+        return {
+            "message": "Service mis à jour avec succès",
+            "contexte": contexts[service]
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print("Erreur de modification du service :", error)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Impossible de modifier le service"
+        )
+
+
+# --- Concernant la génération de mails ---
+
 @app.post("/generate")
 def generate(request: GenerationRequest):
     try:
@@ -53,4 +124,100 @@ def generate(request: GenerationRequest):
         raise HTTPException(
             status_code=500,
             detail="Erreur lors de la génération du scénario"
+        )
+
+
+# --- Concernant les campagnes ---
+
+@app.post("/campaigns")
+def create_new_campaign(request: CampaignCreateRequest):
+    try:
+        # 1. Récupérer l'identifiant du service
+        service_id = get_service_id(request.service)
+
+        if service_id is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Service introuvable"
+            )
+
+        # 2. Créer la campagne dans SQLite
+        campaign_id = create_campaign(
+            service_id=service_id,
+            titre=request.titre,
+            scenario_json=request.scenario_json,
+            email_subject=request.email_subject,
+            email_html=request.email_html,
+            email_text=request.email_text
+        )
+
+        # 3. Récupérer la campagne créée
+        return get_campaign_by_id(campaign_id)
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print("Erreur de création de la campagne :", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Impossible de créer la campagne"
+        )
+
+
+@app.get("/campaigns")
+def get_campaigns():
+    try:
+        return get_all_campaigns()
+    except Exception as error:
+        print("Erreur de récupération des campagnes :", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Impossible de récupérer les campagnes"
+        )
+
+
+@app.get("/campaigns/{campaign_id}")
+def get_campaign(campaign_id: int):
+    try:
+        campaign = get_campaign_by_id(campaign_id)
+
+        if campaign is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Campagne introuvable"
+            )
+
+        return campaign
+
+    except HTTPException:
+        raise
+    except Exception as error:
+        print("Erreur de récupération de la campagne :", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Impossible de récupérer la campagne"
+        )
+
+
+@app.get("/campaigns/{campaign_id}/stats")
+def get_campaign_stats(campaign_id: int):
+    try:
+        campaign = get_campaign_by_id(campaign_id)
+
+        if campaign is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Campagne introuvable"
+            )
+
+        return get_campaign_tracking_stats(campaign_id)
+
+    except HTTPException:
+        raise
+    except Exception as error:
+        print("Erreur de récupération des statistiques :", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Impossible de récupérer les statistiques"
         )

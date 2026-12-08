@@ -4,15 +4,29 @@ from .services import get_service_id, import_services
 
 
 def import_employees():
+    """Importe les employés depuis le fichier AD."""
+
     with get_connection() as conn:
-        with open(DATA_DIR / "fake_ad_export.csv", "r", encoding="utf-8-sig", newline="") as file:
+
+        # Récupération des services déjà enregistrés
+        services = conn.execute("""
+            SELECT id, nom FROM services
+        """).fetchall()
+
+        # Création d'un dictionnaire nom du service -> identifiant
+        service_ids = {
+            service["nom"]: service["id"]
+            for service in services
+        }
+
+        with open(DATA_DIR / "fake_ad_export.csv",
+                  "r", encoding="utf-8-sig", newline="") as file:
+
             reader = csv.DictReader(file)
 
             for row in reader:
                 service_name = row["service"].strip()
-
-                # Récupération de l'identifiant du service
-                service_id = get_service_id(service_name)
+                service_id = service_ids.get(service_name)
 
                 if service_id is None:
                     print(f"Service introuvable : {service_name}")
@@ -37,6 +51,10 @@ def import_employees():
                     row["manager_object_id"] or None,
                     actif
                 ))
+
+        result = conn.execute("SELECT COUNT(*) FROM employees")
+        print(f"Nombre d'employés : {result.fetchone()[0]}")
+
 
 
 def count_employees():
