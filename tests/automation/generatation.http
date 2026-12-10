@@ -1,0 +1,26 @@
+### Mise à jour du contexte RH
+PATCH http://127.0.0.1:8001/services/RH
+Content-Type: application/json
+
+{
+  "description": "Service chargé du recrutement, de la gestion administrative des collaborateurs et du suivi des absences.",
+  "logiciels": "Lucca, Microsoft 365, Teams",
+  "projets": "Déploiement d'un nouvel outil de gestion des absences",
+  "contexte": "Les équipes RH échangent régulièrement avec les managers et les collaborateurs pour assurer le suivi administratif."
+}
+
+### Génération d'une campagne RH
+POST http://127.0.0.1:8001/campaigns/generate
+Content-Type: application/json
+
+{
+  "service": "RH"
+}
+
+### Générer une campagne RH via Express
+POST http://localhost:3000/campaigns/generate
+Content-Type: application/json
+
+{
+  "service": "RH"
+}

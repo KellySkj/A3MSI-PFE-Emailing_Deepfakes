@@ -102,6 +102,26 @@ export async function createCampaign(data) {
     return await response.json();
 }
 
+// Demander à FastAPI de générer et enregistrer une campagne complète
+export async function generateCampaign(service) {
+    const response = await fetch(`${PYTHON_API_URL}/campaigns/generate`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({service})
+    });
+
+    if (!response.ok) {
+        const error = await response.text();
+        throw new Error(
+            `Erreur API Python (${response.status}) : ${error}`
+        );
+    }
+
+    return await response.json();
+}
+
 
 // Récupérer les statistiques d'une campagne
 export async function getCampaignStats(id) {

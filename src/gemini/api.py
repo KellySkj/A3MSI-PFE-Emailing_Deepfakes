@@ -11,6 +11,7 @@ from ..data.campaigns import (
     get_all_campaigns,
     get_campaign_by_id,
     create_campaign,
+    create_campaign_recipients,
     get_campaign_recipients,
     update_campaign_recipient_status,
     update_campaign_status
@@ -55,6 +56,9 @@ class RecipientStatusUpdateRequest(BaseModel):
 class CampaignStatusUpdateRequest(BaseModel):
     status: str
 
+
+class CampaignGenerationRequest(BaseModel):
+    service: str
 
 # --- Concernant les services ---
 
@@ -151,6 +155,63 @@ def generate(request: GenerationRequest):
 
 
 # --- Concernant les campagnes ---
+
+@app.post("/campaigns/generate")
+def generate_campaign_endpoint(request: CampaignGenerationRequest):
+
+    # 1. Récupération du contexte du service
+    contexts = get_service_contexts()
+    context = contexts.get(request.service)
+
+    if not context:
+        raise HTTPException(
+            status_code=404,
+            detail="Service introuvable"
+        )
+
+    # 2. Vérification des employés actifs
+    employees_by_service = get_employees_by_service()
+    employees = employees_by_service.get(request.service, [])
+
+    if not employees:
+        raise HTTPException(
+            status_code=400,
+            detail="Aucun employé actif dans ce service"
+        )
+
+    # 3. Génération du scénario par Gemini
+    resultat = generate_scenario(context)
+    scenario = resultat["scenario"]
+
+    # 4. Récupération de l'identifiant du service
+    service_id = get_service_id(request.service)
+
+    # 5. Création de la campagne en base
+    campaign_id = create_campaign(
+        service_id=service_id,
+        titre=scenario["titre"],
+        scenario_json=scenario,
+        email_subject=scenario["objet_email"],
+        email_html=scenario["html_email"],
+        email_text=scenario["corps_email"]
+    )
+
+    # 6. Création des destinataires
+    create_campaign_recipients(campaign_id)
+
+    # 7. La campagne est prête pour prévisualisation
+    update_campaign_status(campaign_id, "ready")
+
+    # 8. Récupération des données enregistrées
+    campaign = get_campaign_by_id(campaign_id)
+    recipients = get_campaign_recipients(campaign_id)
+
+    return {
+        "message": "Campagne générée avec succès",
+        "campaign": campaign,
+        "recipients": recipients,
+        "generation_time": resultat["duree"]
+    }
 
 @app.post("/campaigns")
 def create_new_campaign(request: CampaignCreateRequest):

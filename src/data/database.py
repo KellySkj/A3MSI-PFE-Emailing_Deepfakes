@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 # Chemin de la base de données
 DATA_DIR = Path(__file__).resolve().parent
-DB_PATH = DATA_DIR / "new_pfe.db"
+DB_PATH = DATA_DIR / "test_pfe.db"
 
 
 @contextmanager

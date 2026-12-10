@@ -19,7 +19,7 @@ def import_employees():
             for service in services
         }
 
-        with open(DATA_DIR / "fake_ad_export.csv",
+        with open(DATA_DIR / "test_ad.csv",
                   "r", encoding="utf-8-sig", newline="") as file:
 
             reader = csv.DictReader(file)
@@ -32,7 +32,8 @@ def import_employees():
                     print(f"Service introuvable : {service_name}")
                     continue
 
-                actif = 1 if row["actif"].strip().lower() == "true" else 0
+                actif_value = (row.get("actif") or "").strip().lower()
+                actif = 1 if actif_value == "true" else 0
 
                 conn.execute("""
                     INSERT INTO employees (

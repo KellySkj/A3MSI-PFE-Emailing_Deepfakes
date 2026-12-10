@@ -1,0 +1,6 @@
+POST http://localhost:3000/campaigns/generate
+Content-Type: application/json
+
+{
+  "service": "Etudiant"
+}

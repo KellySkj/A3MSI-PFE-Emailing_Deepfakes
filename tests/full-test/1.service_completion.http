@@ -1,0 +1,9 @@
+PATCH http://localhost:3000/services/Etudiant
+Content-Type: application/json
+
+{
+  "description": "Groupe de trois étudiants ingénieurs travaillant ensemble sur un projet de fin d'études consacré aux deepfakes et à l'ingénierie sociale augmentée par l'IA.",
+  "logiciels": "Microsoft Teams, Outlook, GitHub, WebStorm, SQLite",
+  "projets": "Projet de fin d'études sur la sensibilisation aux deepfakes et aux risques d'ingénierie sociale.",
+  "contexte": "Les membres du service collaborent sur le développement d'une application de simulation de campagnes de sensibilisation par email. Ils échangent régulièrement des informations sur l'avancement du projet et les livrables."
+}

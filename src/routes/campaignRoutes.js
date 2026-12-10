@@ -3,6 +3,7 @@
 import express from "express";
 import {
     createCampaign,
+    generateCampaign,
     getCampaignById,
     getCampaignRecipients,
     getCampaigns,
@@ -44,6 +45,33 @@ router.post("/", async (req, res) => {
     }
 });
 
+// Générer une campagne complète pour un service
+router.post("/generate", async (req, res) => {
+    try {
+        const {service} = req.body;
+
+        // Vérifier que le service a été fourni
+        if (!service) {
+            return res.status(400).json({
+                error: "Le service est obligatoire."
+            });
+        }
+
+        // Demander à FastAPI de générer la campagne
+        const campaign = await generateCampaign(service);
+
+        // Retourner le résultat au front-end
+        res.status(201).json(campaign);
+
+    } catch (error) {
+        console.error("Erreur de génération de la campagne :", error);
+
+        res.status(500).json({
+            error: "Impossible de générer la campagne.",
+            details: error.message
+        });
+    }
+});
 
 // Récupérer une campagne et son aperçu
 router.get("/:id", async (req, res) => {
@@ -78,7 +106,7 @@ router.get("/:id/stats", async (req, res) => {
 // Envoyer une campagne à tous ses destinataires
 router.post("/:id/send", async (req, res) => {
     const campaignId = Number(req.params.id);
-    const testEmail = process.env.TEST_EMAIL;
+    //const testEmail = process.env.TEST_EMAIL;
 
     try {
         // 1. Vérifier que la campagne existe
@@ -105,11 +133,11 @@ router.post("/:id/send", async (req, res) => {
         }
 
         // 4. Vérifier l'adresse personnelle de test
-        if (!testEmail) {
-            return res.status(500).json({
-                error: "La variable TEST_EMAIL est absente."
-            });
-        }
+        //if (!testEmail) {
+        //return res.status(500).json({
+        //error: "La variable TEST_EMAIL est absente."
+        //});
+        //}
 
         // 5. Récupérer les destinataires
         const recipientsData = await getCampaignRecipients(campaignId);
@@ -128,14 +156,19 @@ router.post("/:id/send", async (req, res) => {
         let failedCount = 0;
 
         // 7. Traiter chaque destinataire
-        //for (const recipient of recipients) {
-        for (const recipient of recipients.slice(0, 1)) {
+        for (const recipient of recipients) {
+            //for (const recipient of recipients.slice(0, 1)) {
             // Ne traiter que les destinataires en attente
             if (recipient.email_status !== "pending") {
                 continue;
             }
 
             try {
+                const email = recipient.email_snapshot;
+
+                if (!email) {
+                    throw new Error("Adresse email manquante.");
+                }
                 const prenom = recipient.prenom;
 
                 // Personnaliser les contenus
@@ -147,7 +180,8 @@ router.post("/:id/send", async (req, res) => {
                 const text = personalize(campaign.email_text);
 
                 // Envoyer uniquement à l'adresse personnelle de test
-                await sendMail(testEmail, subject, text, html);
+                //await sendMail(testEmail, subject, text, html);
+                await sendMail(email, subject, text, html);
 
                 // Enregistrer le succès
                 await updateCampaignRecipientStatus(
@@ -176,7 +210,12 @@ router.post("/:id/send", async (req, res) => {
         }
 
         // 8. Mettre à jour le statut global
-        const finalStatus = failedCount === 0 ? "sent" : "failed";
+        const pendingCount = recipients.length - sentCount - failedCount;
+
+        const finalStatus =
+            pendingCount > 0 ? "ready" :
+                failedCount > 0 ? "failed" :
+                    "sent";
 
         await updateCampaignStatus(campaignId, finalStatus);
 
@@ -188,7 +227,8 @@ router.post("/:id/send", async (req, res) => {
             sent_count: sentCount,
             failed_count: failedCount,
             total_recipients: recipients.length,
-            test_email: testEmail
+            //test_email: testEmail,
+            pending_count: pendingCount,
         });
 
     } catch (error) {

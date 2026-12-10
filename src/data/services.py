@@ -7,7 +7,7 @@ def import_services():
     """Importe les services présents dans le fichier AD."""
 
     with get_connection() as conn:
-        with open(DATA_DIR / "fake_ad_export.csv", "r", encoding="utf-8-sig", newline="") as file:
+        with open(DATA_DIR / "test_ad.csv", "r", encoding="utf-8-sig", newline="") as file:
             reader = csv.DictReader(file)
 
             for row in reader:
