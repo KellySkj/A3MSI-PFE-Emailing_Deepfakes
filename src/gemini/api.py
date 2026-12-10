@@ -7,7 +7,14 @@ from typing import Any
 from .gemini_service import generate_scenario
 from ..data.employees import get_service_contexts, get_employees_by_service
 from ..data.services import get_service_id, update_service_context
-from ..data.campaigns import get_all_campaigns, get_campaign_by_id, create_campaign
+from ..data.campaigns import (
+    get_all_campaigns,
+    get_campaign_by_id,
+    create_campaign,
+    get_campaign_recipients,
+    update_campaign_recipient_status,
+    update_campaign_status
+)
 from ..data.tracking import get_campaign_tracking_stats
 from ..data.init_db import initialize_database
 
@@ -39,6 +46,14 @@ class CampaignCreateRequest(BaseModel):
     email_subject: str | None = None
     email_html: str | None = None
     email_text: str | None = None
+
+
+class RecipientStatusUpdateRequest(BaseModel):
+    status: str
+
+
+class CampaignStatusUpdateRequest(BaseModel):
+    status: str
 
 
 # --- Concernant les services ---
@@ -207,6 +222,132 @@ def get_campaign(campaign_id: int):
             detail="Impossible de récupérer la campagne"
         )
 
+@app.get("/campaigns/{campaign_id}/recipients")
+def get_recipients(campaign_id: int):
+    try:
+        # 1. Vérifier que la campagne existe
+        campaign = get_campaign_by_id(campaign_id)
+
+        if campaign is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Campagne introuvable"
+            )
+
+        # 2. Récupérer ses destinataires
+        recipients = get_campaign_recipients(campaign_id)
+
+        return {
+            "campaign_id": campaign_id,
+            "total": len(recipients),
+            "recipients": recipients
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print("Erreur de récupération des destinataires :", error)
+
+        raise HTTPException(
+            status_code=500,
+            detail="Impossible de récupérer les destinataires"
+        )
+
+@app.patch("/campaigns/{campaign_id}/recipients/{recipient_id}")
+def update_recipient_status(
+    campaign_id: int,
+    recipient_id: int,
+    request: RecipientStatusUpdateRequest
+):
+    try:
+        # Vérifier que la campagne existe
+        campaign = get_campaign_by_id(campaign_id)
+
+        if campaign is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Campagne introuvable"
+            )
+
+        # Mettre à jour le statut du destinataire
+        updated = update_campaign_recipient_status(
+            campaign_id,
+            recipient_id,
+            request.status
+        )
+
+        if not updated:
+            raise HTTPException(
+                status_code=404,
+                detail="Destinataire introuvable dans cette campagne"
+            )
+
+        return {
+            "message": "Statut du destinataire mis à jour",
+            "campaign_id": campaign_id,
+            "recipient_id": recipient_id,
+            "status": request.status
+        }
+
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print("Erreur de mise à jour du destinataire :", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Impossible de mettre à jour le destinataire"
+        )
+
+@app.patch("/campaigns/{campaign_id}/status")
+def update_status(
+    campaign_id: int,
+    request: CampaignStatusUpdateRequest
+):
+    try:
+        # Vérifier que la campagne existe
+        campaign = get_campaign_by_id(campaign_id)
+
+        if campaign is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Campagne introuvable"
+            )
+
+        # Mettre à jour son statut
+        updated = update_campaign_status(
+            campaign_id,
+            request.status
+        )
+
+        if not updated:
+            raise HTTPException(
+                status_code=404,
+                detail="Campagne introuvable"
+            )
+
+        return {
+            "message": "Statut de la campagne mis à jour",
+            "campaign_id": campaign_id,
+            "status": request.status
+        }
+
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        print("Erreur de mise à jour de la campagne :", error)
+        raise HTTPException(
+            status_code=500,
+            detail="Impossible de mettre à jour la campagne"
+        )
 
 @app.get("/campaigns/{campaign_id}/stats")
 def get_campaign_stats(campaign_id: int):

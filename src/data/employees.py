@@ -77,12 +77,11 @@ def get_employee_groups():
         return [dict(group) for group in groups]
 
 
-
-
 def get_employees_by_service():
     with get_connection() as conn:
         employees = conn.execute("""
             SELECT
+                employees.id,
                 employees.object_id,
                 employees.prenom,
                 employees.email,

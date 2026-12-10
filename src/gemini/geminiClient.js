@@ -114,3 +114,60 @@ export async function getCampaignStats(id) {
 
     return await response.json();
 }
+
+// Récupération des destinataires d'une campagne
+export async function getCampaignRecipients(id) {
+    const response = await fetch(
+        `${PYTHON_API_URL}/campaigns/${id}/recipients`
+    );
+
+    if (!response.ok) {
+        throw new Error(
+            `Erreur lors de la récupération des destinataires : ${response.status}`
+        );
+    }
+
+    return await response.json();
+}
+
+export async function updateCampaignRecipientStatus(campaignId, recipientId, status) {
+    const response = await fetch(
+        `${PYTHON_API_URL}/campaigns/${campaignId}/recipients/${recipientId}`,
+        {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({status})
+        }
+    );
+
+    if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.detail || "Erreur lors de la mise à jour du destinataire");
+    }
+
+    return await response.json();
+}
+
+export async function updateCampaignStatus(campaignId, status) {
+    const response = await fetch(
+        `${PYTHON_API_URL}/campaigns/${campaignId}/status`,
+        {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({status})
+        }
+    );
+
+    if (!response.ok) {
+        const error = await response.json();
+        throw new Error(
+            error.detail || "Erreur lors de la mise à jour de la campagne"
+        );
+    }
+
+    return await response.json();
+}
