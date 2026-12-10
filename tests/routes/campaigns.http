@@ -1,0 +1,13 @@
+POST http://localhost:3000/campaigns
+Content-Type: application/json
+
+{
+  "service": "Informatique",
+  "titre": "Campagne de sensibilisation informatique",
+  "scenario_json": {
+    "contexte": "Test de création"
+  },
+  "email_subject": "Information concernant vos outils",
+  "email_html": "<h1>Bonjour</h1><p>Message de test</p>",
+  "email_text": "Bonjour, message de test."
+}

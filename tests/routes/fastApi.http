@@ -1,0 +1,21 @@
+### Modifier le contexte du service Comptabilité
+PATCH http://127.0.0.1:8001/services/Comptabilite
+Content-Type: application/json
+
+{
+  "description": "Gestion de la comptabilité et du suivi financier",
+  "logiciels": "Sage, Excel",
+  "projets": "Digitalisation de la facturation"
+}
+
+### Modifier le contexte via Express
+PATCH http://localhost:3000/services/Comptabilite
+Content-Type: application/json
+
+{
+  "description": "Service comptable chargé du suivi financier",
+  "logiciels": "Sage, Excel, Pennylane"
+}
+
+### Vérifier les modifications
+GET http://localhost:3000/services/Comptabilite
