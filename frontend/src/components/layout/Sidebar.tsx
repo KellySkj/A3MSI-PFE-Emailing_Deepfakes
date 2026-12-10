@@ -1,120 +1,113 @@
-import {
-  ShieldCheck,
-  LayoutDashboard,
-  Mail,
-  ChartNoAxesCombined,
-  Users,
-  GraduationCap,
-  FileText,
-  Settings,
-  Sparkles,
-  ChevronLeft,
-} from 'lucide-react'
-
+import { ShieldCheck, ChevronLeft, X } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
-const navigation = [
-  { name: 'Vue d’ensemble', path: '/', icon: LayoutDashboard },
-  { name: 'Campagnes', path: '/campaigns', icon: Mail },
-  { name: 'Analyses & KPI', path: '/analytics', icon: ChartNoAxesCombined },
-  { name: 'Collaborateurs', path: '/users', icon: Users },
-  { name: 'Sensibilisation', path: '/training', icon: GraduationCap },
-  { name: 'Rapports', path: '/reports', icon: FileText },
-  { name: 'Assistant IA', path: '/ai', icon: Sparkles },
-  { name: 'Configuration', path: '/settings', icon: Settings },
-]
+import { navigation, sections } from './navigation'
 
 interface SidebarProps {
   collapsed: boolean
   onToggle: () => void
+  mobileOpen: boolean
+  onMobileClose: () => void
 }
 
-export default function Sidebar({
-  collapsed,
-  onToggle,
-}: SidebarProps) {
+export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: SidebarProps) {
+  // Sur mobile, le menu est toujours affiché en version complète
+  const compact = collapsed && !mobileOpen
+
   return (
-    <aside
-      className={`sticky top-0 h-screen shrink-0
-        bg-[#101c32] text-white flex flex-col
-        transition-all duration-300
-        ${collapsed ? 'w-20' : 'w-64'}`}
-    >
-      <div className="flex items-center gap-3 p-5">
-        <div className="bg-blue-600 rounded-xl p-2.5">
-          <ShieldCheck size={26} />
+    <>
+      {/* Voile derrière le tiroir mobile */}
+      <div
+        onClick={onMobileClose}
+        className={`fixed inset-0 z-30 bg-black/40 lg:hidden transition-opacity
+          ${mobileOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+        aria-hidden="true"
+      />
+
+      <aside
+        data-scope="sidebar"
+        className={`fixed lg:sticky top-0 z-40 h-screen shrink-0
+          bg-[#1c1917] text-stone-300 flex flex-col
+          transition-all duration-300
+          ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+          ${compact ? 'lg:w-20' : 'w-64'}`}
+      >
+        <div className={`flex items-center gap-3 h-20 ${compact ? 'justify-center' : 'px-6'}`}>
+          <ShieldCheck size={22} strokeWidth={1.75} className="text-brand-400 shrink-0" />
+
+          {!compact && (
+            <div className="flex-1 min-w-0">
+              <h1 className="font-display text-xl text-white leading-none">CyberAware</h1>
+              <p className="text-[10px] tracking-[0.2em] uppercase text-stone-500 mt-1.5">Security awareness</p>
+            </div>
+          )}
+
+          <button
+            onClick={onMobileClose}
+            className="lg:hidden p-1.5 rounded-md text-stone-500 hover:text-white"
+            aria-label="Fermer le menu"
+          >
+            <X size={20} />
+          </button>
         </div>
 
-        {!collapsed && (
-          <div>
-            <h1 className="font-bold text-lg">
-              CyberAware
-            </h1>
-            <p className="text-xs text-slate-400">
-              Enterprise Security
-            </p>
-          </div>
-        )}
-      </div>
+        <nav className="px-3 mt-4 flex-1 overflow-y-auto space-y-7">
+          {sections.map((section) => (
+            <div key={section}>
+              {compact ? (
+                <div className="mx-4 mb-3 border-t border-white/10" />
+              ) : (
+                <p className="text-[10px] font-medium tracking-[0.2em] text-stone-500 mb-2 px-3 uppercase">
+                  {section}
+                </p>
+              )}
 
-      <div className="px-4 mt-8">
-        {!collapsed && (
-          <p className="text-[10px] font-semibold
-            tracking-widest text-slate-500 mb-4 px-3">
-            ESPACE ORGANISATION
-          </p>
-        )}
-
-        <nav className="space-y-2">
-          {navigation.map(({ name, path, icon: Icon }) => (
-            <NavLink
-              key={path}
-              to={path}
-              end={path === '/'}
-              title={name}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-3
-                rounded-lg text-sm transition-colors
-                ${collapsed ? 'justify-center' : ''}
-                ${isActive
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-400 hover:bg-slate-800 hover:text-white'
-                }`
-              }
-            >
-              <Icon size={20} className="shrink-0" />
-              {!collapsed && <span>{name}</span>}
-            </NavLink>
+              <div className="space-y-0.5">
+                {navigation
+                  .filter((item) => item.section === section)
+                  .map(({ name, path, icon: Icon }) => (
+                    <NavLink
+                      key={path}
+                      to={path}
+                      end={path === '/'}
+                      title={compact ? name : undefined}
+                      onClick={onMobileClose}
+                      className={({ isActive }) =>
+                        `relative flex items-center gap-3 px-3 py-2.5 rounded-md text-[13.5px] transition-colors
+                        ${compact ? 'justify-center' : ''}
+                        ${isActive
+                          ? 'bg-white/[0.06] text-white before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-brand-500'
+                          : 'text-stone-400 hover:text-stone-100'}`
+                      }
+                    >
+                      <Icon size={18} strokeWidth={1.75} className="shrink-0" />
+                      {!compact && <span>{name}</span>}
+                    </NavLink>
+                  ))}
+              </div>
+            </div>
           ))}
         </nav>
-      </div>
 
-      <div className="mt-auto p-4 border-t border-slate-800">
-        {!collapsed && (
-          <div className="mb-5 px-2">
-            <p className="text-sm font-semibold">
-              Entreprise Démo
-            </p>
-            <p className="text-xs text-slate-400 mt-1">
-              Espace administrateur
-            </p>
-          </div>
-        )}
+        <div className="p-3 border-t border-white/10">
+          {!compact && (
+            <div className="px-3 py-3">
+              <p className="text-sm text-stone-100">Entreprise Démo</p>
+              <p className="text-xs text-stone-500 mt-0.5">20 collaborateurs · 6 services</p>
+            </div>
+          )}
 
-        <button
-          onClick={onToggle}
-          aria-label="Réduire ou agrandir le menu"
-          className="flex items-center justify-center
-            gap-2 w-full p-2 rounded-lg
-            hover:bg-slate-800 text-slate-400"
-        >
-          <ChevronLeft
-            size={18}
-            className={collapsed ? 'rotate-180' : ''}
-          />
-          {!collapsed && <span className="text-sm">Réduire</span>}
-        </button>
-      </div>
-    </aside>
+          <button
+            onClick={onToggle}
+            aria-label={collapsed ? 'Agrandir le menu' : 'Réduire le menu'}
+            className="hidden lg:flex items-center justify-center gap-2 w-full p-2
+              rounded-md text-stone-500 hover:text-stone-200"
+          >
+            <ChevronLeft size={16} className={`transition-transform ${collapsed ? 'rotate-180' : ''}`} />
+            {!compact && <span className="text-xs">Réduire le menu</span>}
+          </button>
+        </div>
+      </aside>
+    </>
   )
 }

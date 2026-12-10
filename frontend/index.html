@@ -1,10 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>CyberAware — Console de sensibilisation</title>
+    <!-- Applique le thème avant le premier rendu (évite un flash clair en mode sombre) -->
+    <script>
+      try {
+        var a = JSON.parse(localStorage.getItem('cyberaware-appearance') || '{}');
+        var dark = a.mode === 'dark' || (a.mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        var r = document.documentElement;
+        if (dark) r.classList.add('dark');
+        r.dataset.accent = a.accent || 'bordeaux';
+        r.dataset.font = a.font || 'elegant';
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

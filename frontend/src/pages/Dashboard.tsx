@@ -1,10 +1,14 @@
+import { Link } from 'react-router-dom'
 import {
   Mail,
   MousePointerClick,
   Flag,
   ShieldCheck,
+  ArrowRight,
+  Sparkles,
+  GraduationCap,
+  Radio,
 } from 'lucide-react'
-
 import {
   ResponsiveContainer,
   AreaChart,
@@ -18,284 +22,184 @@ import {
   Bar,
 } from 'recharts'
 
+import PageHeader from '../components/ui/PageHeader'
+import Card from '../components/ui/Card'
+import Badge from '../components/ui/Badge'
+import ChartTooltip from '../components/ui/ChartTooltip'
+import { legendText } from '../components/ui/legendText'
+import ProgressBar from '../components/ui/ProgressBar'
+import { PageSkeleton } from '../components/ui/Skeleton'
 import KpiCard from '../components/dashboard/KpiCard'
+import { useAsync } from '../hooks/useAsync'
+import { useTheme } from '../theme/ThemeProvider'
+import { getCampaigns, getDepartmentStats, getMonthlyStats } from '../services/campaignService'
+import { formatDate, formatNumber, formatRate, percent } from '../lib/format'
 
-import {
-  monthlyData,
-  departmentData,
-  campaigns,
-} from '../mocks/dashboardData'
+const loadAll = () => Promise.all([getMonthlyStats(), getDepartmentStats(), getCampaigns()])
 
 export default function Dashboard() {
-  const totalRecipients = campaigns.reduce(
-    (total, campaign) => total + campaign.recipients,
-    0
-  )
+  // Couleurs des graphiques selon le mode clair/sombre (palette validée daltonisme)
+  const { chart: COLORS } = useTheme()
+  const axis = { fontSize: 12, axisLine: false, tickLine: false, stroke: COLORS.axis } as const
+  const { data, loading } = useAsync(loadAll)
 
-  const clickRate = campaigns.reduce(
-    (total, c) => total + c.recipients * c.clickRate,
-    0
-  ) / totalRecipients
+  if (loading || !data) return <PageSkeleton />
+  const [monthlyData, departmentData, campaigns] = data
 
-  const reportRate = campaigns.reduce(
-    (total, c) => total + c.recipients * c.reportRate,
-    0
-  ) / totalRecipients
+  const completed = campaigns.filter((c) => c.status === 'Terminée')
+  const running = campaigns.find((c) => c.status === 'En cours')
+  const delivered = completed.reduce((t, c) => t + c.delivered, 0)
+  const clicked = completed.reduce((t, c) => t + c.clicked, 0)
+  const reported = completed.reduce((t, c) => t + c.reported, 0)
+
+  const last = monthlyData[monthlyData.length - 1]
+  const prev = monthlyData[monthlyData.length - 2]
+  const fmt = (n: number) => Math.abs(n).toFixed(1).replace('.', ',')
 
   return (
     <div className="space-y-7">
+      <PageHeader
+        eyebrow="Pilotage de la sécurité"
+        title="Vue d’ensemble"
+        description="Suivez la vigilance et la sensibilisation cyber de votre organisation."
+        actions={
+          <span className="bg-surface border border-stone-200 px-4 py-2 rounded-lg text-sm text-stone-600">
+            {monthlyData[0].month} — {last.month} 2026
+          </span>
+        }
+      />
 
-      {/* Introduction */}
-      <div className="flex justify-between items-center
-        gap-4 flex-wrap">
+      {/* Bandeau campagne en cours */}
+      {running && (
+        <Link
+          to="/campaigns"
+          className="group flex items-center gap-5 flex-wrap rounded-xl px-6 py-5 bg-surface
+            border border-stone-200 hover:border-stone-300 transition-colors"
+        >
+          <Radio size={20} strokeWidth={1.75} className="text-brand-500" />
+          <div className="flex-1 min-w-[200px]">
+            <p className="text-[11px] tracking-[0.18em] uppercase text-stone-400">
+              Campagne en cours · jusqu’au {formatDate(running.endDate)}
+            </p>
+            <p className="font-display text-lg mt-1">{running.name}</p>
+          </div>
+          <div className="w-full sm:w-64">
+            <div className="flex justify-between text-xs text-stone-500 mb-2">
+              <span>{running.reported} signalements</span>
+              <span>{formatRate(running.reported, running.delivered)}</span>
+            </div>
+            <ProgressBar value={percent(running.reported, running.delivered)} color="bg-petrol" size="sm" />
+          </div>
+          <ArrowRight size={18} className="text-stone-300 group-hover:text-stone-700 group-hover:translate-x-1 transition-all" />
+        </Link>
+      )}
 
-        <div>
-          <p className="text-sm text-blue-600 font-medium">
-            PILOTAGE DE LA SÉCURITÉ
-          </p>
-
-          <h1 className="text-3xl font-bold mt-1">
-            Vue d’ensemble
-          </h1>
-
-          <p className="text-sm text-slate-500 mt-2">
-            Suivez la vigilance et la sensibilisation
-            cyber de votre organisation.
-          </p>
-        </div>
-
-        <span className="bg-white border border-slate-200
-          px-4 py-2 rounded-lg text-sm text-slate-600">
-          Juin — Novembre 2026
-        </span>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <KpiCard title="E-mails délivrés" value={formatNumber(delivered)} icon={Mail}
+          description={`${completed.length} campagnes terminées`} />
+        <KpiCard title="Taux de clic" value={formatRate(clicked, delivered)} icon={MousePointerClick}
+          trend={`${fmt(last.clicks - prev.clicks)} pts`} direction="down" description="sur le dernier mois" />
+        <KpiCard title="Taux de signalement" value={formatRate(reported, delivered)} icon={Flag}
+          trend={`${fmt(last.reports - prev.reports)} pts`} direction="up" description="sur le dernier mois" />
+        <KpiCard title="Campagnes" value={String(campaigns.length)} icon={ShieldCheck}
+          description={`dont ${campaigns.length - completed.length} actives ou planifiées`} />
       </div>
 
-      {/* KPI */}
-      <div className="grid grid-cols-1 sm:grid-cols-2
-        xl:grid-cols-4 gap-5">
-
-        <KpiCard
-          title="E-mails délivrés"
-          value={totalRecipients.toLocaleString('fr-FR')}
-          icon={Mail}
-          description="3 campagnes terminées"
-        />
-
-        <KpiCard
-          title="Taux de clic"
-          value={`${clickRate.toFixed(1)} %`}
-          icon={MousePointerClick}
-          trend="4,4 points"
-          direction="down"
-          description="Dernière campagne"
-        />
-
-        <KpiCard
-          title="Taux de signalement"
-          value={`${reportRate.toFixed(1)} %`}
-          icon={Flag}
-          trend="6,9 points"
-          direction="up"
-          description="Dernière campagne"
-        />
-
-        <KpiCard
-          title="Campagnes terminées"
-          value={String(campaigns.length)}
-          icon={ShieldCheck}
-          description="Historique disponible"
-        />
-      </div>
-
-      {/* Graphiques */}
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-5">
-
-        <section className="xl:col-span-3 bg-white
-          border border-slate-200 rounded-2xl p-6 shadow-sm">
-
-          <h2 className="font-semibold text-lg">
-            Évolution de la vigilance
-          </h2>
-
-          <p className="text-sm text-slate-500 mt-1 mb-6">
-            Comparaison des clics et des signalements
-          </p>
-
+        <Card className="xl:col-span-3" title="Évolution de la vigilance"
+          description="Part des destinataires ayant cliqué vs signalé (%)">
           <ResponsiveContainer width="100%" height={300}>
-            <AreaChart data={monthlyData}>
-
+            <AreaChart data={monthlyData} margin={{ top: 10, right: 10, left: -10 }}>
               <defs>
-                <linearGradient id="reportGradient"
-                  x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#10b981"
-                    stopOpacity={0.25} />
-                  <stop offset="100%" stopColor="#10b981"
-                    stopOpacity={0} />
+                <linearGradient id="reportGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={COLORS.reports} stopOpacity={0.08} />
+                  <stop offset="100%" stopColor={COLORS.reports} stopOpacity={0} />
                 </linearGradient>
-
-                <linearGradient id="clickGradient"
-                  x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2563eb"
-                    stopOpacity={0.2} />
-                  <stop offset="100%" stopColor="#2563eb"
-                    stopOpacity={0} />
+                <linearGradient id="clickGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={COLORS.clicks} stopOpacity={0.06} />
+                  <stop offset="100%" stopColor={COLORS.clicks} stopOpacity={0} />
                 </linearGradient>
               </defs>
-
-              <CartesianGrid
-                strokeDasharray="3 3"
-                vertical={false}
-                stroke="#e2e8f0"
-              />
-
-              <XAxis dataKey="month" fontSize={12}
-                axisLine={false} tickLine={false} />
-
-              <YAxis fontSize={12}
-                tickFormatter={(value) => `${value}%`}
-                axisLine={false} tickLine={false} />
-
-              <Tooltip />
-              <Legend />
-
-              <Area
-                type="monotone"
-                dataKey="reports"
-                name="Signalements (%)"
-                stroke="#10b981"
-                strokeWidth={3}
-                fill="url(#reportGradient)"
-              />
-
-              <Area
-                type="monotone"
-                dataKey="clicks"
-                name="Clics (%)"
-                stroke="#2563eb"
-                strokeWidth={3}
-                fill="url(#clickGradient)"
-              />
-
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
+              <XAxis dataKey="month" {...axis} />
+              <YAxis {...axis} tickFormatter={(v) => `${v}%`} />
+              <Tooltip content={<ChartTooltip />} cursor={{ stroke: COLORS.cursor }} />
+              <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} formatter={legendText} />
+              <Area type="monotone" dataKey="reports" name="Signalements" stroke={COLORS.reports}
+                strokeWidth={2} fill="url(#reportGradient)" activeDot={{ r: 5 }} />
+              <Area type="monotone" dataKey="clicks" name="Clics" stroke={COLORS.clicks}
+                strokeWidth={2} fill="url(#clickGradient)" activeDot={{ r: 5 }} />
             </AreaChart>
           </ResponsiveContainer>
-        </section>
+        </Card>
 
-        <section className="xl:col-span-2 bg-white
-          border border-slate-200 rounded-2xl p-6 shadow-sm">
-
-          <h2 className="font-semibold text-lg">
-            Résultats par service
-          </h2>
-
-          <p className="text-sm text-slate-500 mt-1 mb-6">
-            Comparaison des comportements
-          </p>
-
+        <Card className="xl:col-span-2" title="Résultats par service" description="Clics et signalements (%)"
+          actions={<Link to="/analytics" className="text-xs text-stone-500 hover:text-stone-900 underline-offset-4 hover:underline">Détails</Link>}>
           <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={departmentData}>
-
-              <CartesianGrid strokeDasharray="3 3"
-                vertical={false} stroke="#e2e8f0" />
-
-              <XAxis dataKey="name" fontSize={11}
-                axisLine={false} tickLine={false} />
-
-              <YAxis fontSize={11}
-                tickFormatter={(value) => `${value}%`}
-                axisLine={false} tickLine={false} />
-
-              <Tooltip />
-              <Legend />
-
-              <Bar dataKey="clicks" name="Clics (%)"
-                fill="#2563eb" radius={[4, 4, 0, 0]} />
-
-              <Bar dataKey="reports" name="Signalements (%)"
-                fill="#10b981" radius={[4, 4, 0, 0]} />
-
+            <BarChart data={departmentData} margin={{ top: 10, left: -10 }} barGap={2}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
+              <XAxis dataKey="name" {...axis} fontSize={11} />
+              <YAxis {...axis} fontSize={11} tickFormatter={(v) => `${v}%`} />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: COLORS.cursorFill }} />
+              <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} formatter={legendText} />
+              <Bar dataKey="clicks" name="Clics" fill={COLORS.clicks} radius={[4, 4, 0, 0]} />
+              <Bar dataKey="reports" name="Signalements" fill={COLORS.reports} radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
-        </section>
+        </Card>
       </div>
 
-      {/* Historique */}
-      <section className="bg-white border border-slate-200
-        rounded-2xl shadow-sm overflow-hidden">
-
-        <div className="p-6 border-b border-slate-100">
-          <h2 className="text-lg font-semibold">
-            Dernières campagnes
-          </h2>
-          <p className="text-sm text-slate-500 mt-1">
-            Résultats des simulations de sensibilisation
-          </p>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-
-            <thead className="bg-slate-50 text-slate-500">
-              <tr>
-                {[
-                  'Campagne',
-                  'Date',
-                  'Destinataires',
-                  'Taux de clic',
-                  'Signalements',
-                  'Statut',
-                ].map((column) => (
-                  <th key={column}
-                    className="px-6 py-4 font-medium whitespace-nowrap">
-                    {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-
-            <tbody>
-              {campaigns.map((campaign) => (
-                <tr key={campaign.id}
-                  className="border-t border-slate-100
-                    hover:bg-slate-50 transition-colors">
-
-                  <td className="px-6 py-5 font-semibold">
-                    {campaign.name}
-                  </td>
-
-                  <td className="px-6 py-5 text-slate-500">
-                    {campaign.date}
-                  </td>
-
-                  <td className="px-6 py-5">
-                    {campaign.recipients}
-                  </td>
-
-                  <td className="px-6 py-5 font-medium text-blue-600">
-                    {campaign.clickRate} %
-                  </td>
-
-                  <td className="px-6 py-5 font-medium text-emerald-600">
-                    {campaign.reportRate} %
-                  </td>
-
-                  <td className="px-6 py-5">
-                    <span className="bg-emerald-50
-                      text-emerald-700 px-3 py-1.5
-                      rounded-full text-xs font-medium">
-                      {campaign.status}
-                    </span>
-                  </td>
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
+        <Card flush className="xl:col-span-2" title="Dernières campagnes" description="Résultats des simulations terminées"
+          actions={<Link to="/campaigns" className="text-xs text-stone-500 hover:text-stone-900 underline-offset-4 hover:underline">Tout voir</Link>}>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-stone-50 text-stone-500 text-xs uppercase tracking-wide">
+                <tr>
+                  {['Campagne', 'Date', 'Délivrés', 'Clics', 'Signalements', 'Statut'].map((c) => (
+                    <th key={c} className="px-6 py-3 font-medium whitespace-nowrap">{c}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              </thead>
+              <tbody>
+                {completed.map((c) => (
+                  <tr key={c.id} className="border-t border-stone-100 hover:bg-stone-50">
+                    <td className="px-6 py-4 font-semibold">{c.name}</td>
+                    <td className="px-6 py-4 text-stone-500">{formatDate(c.startDate)}</td>
+                    <td className="px-6 py-4">{formatNumber(c.delivered)}</td>
+                    <td className="px-6 py-4 font-medium whitespace-nowrap">{formatRate(c.clicked, c.delivered)}</td>
+                    <td className="px-6 py-4 font-medium text-stone-700 whitespace-nowrap">{formatRate(c.reported, c.delivered)}</td>
+                    <td className="px-6 py-4"><Badge tone="neutral">{c.status}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
 
-      <p className="text-xs text-slate-400">
-        CyberAware — Prototype PFE · Données fictives
-      </p>
-
+        <Card title="Actions rapides">
+          <div className="space-y-3">
+            {[
+              { to: '/ai', icon: Sparkles, title: 'Générer un scénario IA', text: 'Créer une simulation ciblée' },
+              { to: '/training', icon: GraduationCap, title: 'Assigner une formation', text: 'Aux profils à risque' },
+              { to: '/reports', icon: Flag, title: 'Générer un rapport', text: 'Bilan pour la direction' },
+            ].map(({ to, icon: Icon, title, text }) => (
+              <Link key={to} to={to}
+                className="group flex items-center gap-3 p-3.5 rounded-lg border border-stone-200
+                  hover:border-stone-400 hover:bg-stone-50 transition-colors">
+                <div className="w-10 h-10 rounded-lg border border-stone-200 text-stone-500 flex items-center justify-center shrink-0">
+                  <Icon size={19} />
+                </div>
+                <div className="flex-1">
+                  <p className="text-sm font-medium">{title}</p>
+                  <p className="text-xs text-stone-500">{text}</p>
+                </div>
+                <ArrowRight size={16} className="text-stone-300 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all" />
+              </Link>
+            ))}
+          </div>
+        </Card>
+      </div>
     </div>
   )
 }

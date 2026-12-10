@@ -8,6 +8,7 @@ interface KpiCardProps {
   icon: LucideIcon
   trend?: string
   direction?: 'up' | 'down'
+  /** true si l'évolution est une bonne nouvelle */
   positive?: boolean
 }
 
@@ -20,42 +21,30 @@ export default function KpiCard({
   direction = 'up',
   positive = true,
 }: KpiCardProps) {
-  const TrendIcon =
-    direction === 'up' ? ArrowUpRight : ArrowDownRight
+  const TrendIcon = direction === 'up' ? ArrowUpRight : ArrowDownRight
 
   return (
-    <div className="bg-white rounded-2xl
-      border border-slate-200 p-5 shadow-sm">
-
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-500 font-medium">
-          {title}
-        </p>
-
-        <div className="bg-blue-50 text-blue-600
-          rounded-xl p-2.5">
-          <Icon size={20} />
-        </div>
+    <div className="bg-surface rounded-xl border border-stone-200 p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[13px] text-stone-500">{title}</p>
+        <Icon size={17} strokeWidth={1.75} className="text-stone-400 shrink-0" />
       </div>
 
-      <p className="text-3xl font-bold mt-4
-        tracking-tight text-slate-900">
+      <p className="font-display text-[34px] leading-none font-medium mt-4 text-stone-900">
         {value}
       </p>
 
-      <div className="flex items-center gap-2 mt-3 flex-wrap">
+      <div className="flex items-center gap-2 mt-3 flex-wrap text-xs">
         {trend && (
-          <span className={`flex items-center gap-1
-            text-xs font-semibold
-            ${positive ? 'text-emerald-600' : 'text-amber-600'}`}>
-            <TrendIcon size={15} />
+          <span
+            className={`flex items-center gap-0.5 font-medium
+              ${positive ? 'text-stone-700' : 'text-brand-600'}`}
+          >
+            <TrendIcon size={14} />
             {trend}
           </span>
         )}
-
-        <span className="text-xs text-slate-400">
-          {description}
-        </span>
+        <span className="text-stone-400">{description}</span>
       </div>
     </div>
   )

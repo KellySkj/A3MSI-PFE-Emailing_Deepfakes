@@ -1,453 +1,214 @@
-import { useState } from 'react'
-
+import { useMemo, useState } from 'react'
 import {
   Search,
   Mail,
   CheckCircle2,
   Clock,
   CalendarDays,
-  Eye,
-  X,
   Download,
+  Plus,
+  ChevronRight,
+  Video,
+  SearchX,
 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 
-import { campaignData } from '../mocks/campaignData'
-import type { Campaign } from '../types/campaign'
+import PageHeader from '../components/ui/PageHeader'
+import Card from '../components/ui/Card'
+import Badge, { type BadgeTone } from '../components/ui/Badge'
+import Button from '../components/ui/Button'
+import Modal from '../components/ui/Modal'
+import ProgressBar from '../components/ui/ProgressBar'
+import EmptyState from '../components/ui/EmptyState'
+import { PageSkeleton } from '../components/ui/Skeleton'
 import KpiCard from '../components/dashboard/KpiCard'
+import { useAsync } from '../hooks/useAsync'
+import { getCampaigns } from '../services/campaignService'
+import { downloadCSV, formatDate, formatNumber, formatRate, percent } from '../lib/format'
+import type { Campaign, CampaignStatus } from '../types/campaign'
 
-function calculateRate(value: number, total: number) {
-  return total > 0
-    ? `${((value / total) * 100).toFixed(1)} %`
-    : '—'
+const statusTone: Record<CampaignStatus, BadgeTone> = {
+  'Terminée': 'neutral',
+  'En cours': 'info',
+  'Planifiée': 'soft',
 }
 
-function formatDate(date: string) {
-  return new Date(date).toLocaleDateString('fr-FR')
-}
-
-const statusStyles = {
-  'Terminée': 'bg-emerald-50 text-emerald-700',
-  'En cours': 'bg-blue-50 text-blue-700',
-  'Planifiée': 'bg-amber-50 text-amber-700',
-}
+const statuses = ['Toutes', 'En cours', 'Planifiée', 'Terminée'] as const
 
 export default function Campaigns() {
+  const { data: campaigns, loading } = useAsync(getCampaigns)
   const [search, setSearch] = useState('')
-  const [status, setStatus] = useState('Toutes')
+  const [status, setStatus] = useState<(typeof statuses)[number]>('Toutes')
   const [selected, setSelected] = useState<Campaign | null>(null)
+  const navigate = useNavigate()
 
-  const filteredCampaigns = campaignData.filter((campaign) => {
-    const matchesSearch = campaign.name
-      .toLowerCase()
-      .includes(search.toLowerCase())
+  const filtered = useMemo(
+    () =>
+      (campaigns ?? []).filter(
+        (c) =>
+          c.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+          (status === 'Toutes' || c.status === status),
+      ),
+    [campaigns, search, status],
+  )
 
-    const matchesStatus =
-      status === 'Toutes' || campaign.status === status
+  if (loading || !campaigns) return <PageSkeleton />
 
-    return matchesSearch && matchesStatus
-  })
-
-  const completed = campaignData.filter(
-    c => c.status === 'Terminée'
-  ).length
-
-  const active = campaignData.filter(
-    c => c.status === 'En cours'
-  ).length
-
-  const planned = campaignData.filter(
-    c => c.status === 'Planifiée'
-  ).length
+  const count = (s: CampaignStatus) => campaigns.filter((c) => c.status === s).length
 
   function exportCSV() {
-    const rows = [
-      ['Campagne', 'Type', 'Statut', 'Destinataires',
-       'Délivrés', 'Clics', 'Signalements'],
-      ...filteredCampaigns.map(c => [
-        c.name,
-        c.type,
-        c.status,
-        c.recipients,
-        c.delivered,
-        c.clicked,
-        c.reported,
-      ]),
-    ]
-
-    const csv = rows.map(row =>
-      row.map(value => {
-        let text = String(value)
-
-        if (/^[=+\-@\t\r\n]/.test(text)) {
-          text = "'" + text
-        }
-
-        return `"${text.replace(/"/g, '""')}"`
-      }).join(';')
-    ).join('\n')
-
-    const blob = new Blob(['\uFEFF', csv], {
-      type: 'text/csv;charset=utf-8;',
-    })
-
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-
-    link.href = url
-    link.download = 'rapport-campagnes.csv'
-    link.click()
-
-    URL.revokeObjectURL(url)
+    downloadCSV('rapport-campagnes.csv', [
+      ['Campagne', 'Type', 'Statut', 'Destinataires', 'Délivrés', 'Clics', 'Signalements'],
+      ...filtered.map((c) => [c.name, c.type, c.status, c.recipients, c.delivered, c.clicked, c.reported]),
+    ])
   }
 
   return (
     <div className="space-y-7">
+      <PageHeader
+        eyebrow="Gestion des simulations"
+        title="Campagnes"
+        description="Consultez et analysez vos campagnes de sensibilisation cyber."
+        actions={
+          <>
+            <Button variant="secondary" onClick={exportCSV}><Download size={17} /> Exporter</Button>
+            <Button onClick={() => navigate('/ai')}><Plus size={17} /> Nouvelle campagne</Button>
+          </>
+        }
+      />
 
-      {/* En-tête */}
-      <div className="flex items-center justify-between
-        flex-wrap gap-4">
-
-        <div>
-          <p className="text-sm font-medium text-blue-600">
-            GESTION DES SIMULATIONS
-          </p>
-
-          <h1 className="text-3xl font-bold mt-1">
-            Campagnes
-          </h1>
-
-          <p className="text-sm text-slate-500 mt-2">
-            Consultez et analysez vos campagnes
-            de sensibilisation cyber.
-          </p>
-        </div>
-
-        <button
-          onClick={exportCSV}
-          className="flex items-center gap-2
-            bg-blue-600 hover:bg-blue-700
-            text-white px-4 py-3 rounded-xl text-sm"
-        >
-          <Download size={18} />
-          Exporter les résultats
-        </button>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <KpiCard title="Total des campagnes" value={String(campaigns.length)} icon={Mail} description="Toutes les campagnes" />
+        <KpiCard title="Terminées" value={String(count('Terminée'))} icon={CheckCircle2} description="Résultats disponibles" />
+        <KpiCard title="En cours" value={String(count('En cours'))} icon={Clock} description="Simulations actives" />
+        <KpiCard title="Planifiées" value={String(count('Planifiée'))} icon={CalendarDays} description="Prochaines campagnes" />
       </div>
 
-      {/* Indicateurs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2
-        xl:grid-cols-4 gap-5">
-
-        <KpiCard
-          title="Total des campagnes"
-          value={String(campaignData.length)}
-          icon={Mail}
-          description="Toutes les campagnes"
-        />
-
-        <KpiCard
-          title="Terminées"
-          value={String(completed)}
-          icon={CheckCircle2}
-          description="Résultats disponibles"
-        />
-
-        <KpiCard
-          title="En cours"
-          value={String(active)}
-          icon={Clock}
-          description="Simulations actives"
-        />
-
-        <KpiCard
-          title="Planifiées"
-          value={String(planned)}
-          icon={CalendarDays}
-          description="Prochaines campagnes"
-        />
-      </div>
-
-      {/* Tableau */}
-      <section className="bg-white border
-        border-slate-200 rounded-2xl shadow-sm">
-
-        <div className="p-6 flex items-center
-          justify-between gap-4 flex-wrap">
-
-          <div className="relative">
-            <Search
-              size={18}
-              className="absolute left-3 top-3
-                text-slate-400"
-            />
-
+      <Card flush>
+        <div className="p-5 flex items-center justify-between gap-4 flex-wrap border-b border-stone-100">
+          <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
             <input
               value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Rechercher une campagne..."
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Rechercher une campagne…"
               aria-label="Rechercher une campagne"
-              className="pl-10 pr-4 py-2.5
-                border border-slate-200 rounded-xl
-                text-sm w-full sm:w-72
-                outline-none focus:border-blue-500"
+              className="w-full pl-10 pr-4 py-2.5 border border-stone-200 rounded-lg text-sm
+                outline-none focus:border-stone-400"
             />
           </div>
 
-          <select
-            value={status}
-            onChange={e => setStatus(e.target.value)}
-            aria-label="Filtrer par statut"
-            className="border border-slate-200
-              rounded-xl px-4 py-2.5 text-sm bg-white"
-          >
-            <option>Toutes</option>
-            <option>Terminée</option>
-            <option>En cours</option>
-            <option>Planifiée</option>
-          </select>
+          <div className="flex bg-stone-100 rounded-lg p-1" role="group" aria-label="Filtrer par statut">
+            {statuses.map((s) => (
+              <button
+                key={s}
+                onClick={() => setStatus(s)}
+                aria-pressed={status === s}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors
+                  ${status === s ? 'bg-surface text-stone-900 shadow-[0_0_0_1px_var(--color-stone-200)]' : 'text-stone-500 hover:text-stone-700'}`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-
-            <thead className="bg-slate-50 text-slate-500">
+            <thead className="bg-stone-50 text-stone-500 text-xs uppercase tracking-wide">
               <tr>
-                {[
-                  'Campagne',
-                  'Type',
-                  'Date',
-                  'Destinataires',
-                  'Taux de clic',
-                  'Signalements',
-                  'Statut',
-                  'Actions',
-                ].map(column => (
-                  <th
-                    key={column}
-                    className="px-5 py-4 font-medium
-                      whitespace-nowrap"
-                  >
-                    {column}
-                  </th>
+                {['Campagne', 'Type', 'Période', 'Destinataires', 'Taux de clic', 'Signalements', 'Statut', ''].map((c) => (
+                  <th key={c} className="px-5 py-3 font-medium whitespace-nowrap">{c}</th>
                 ))}
               </tr>
             </thead>
-
             <tbody>
-              {filteredCampaigns.map(campaign => (
-                <tr
-                  key={campaign.id}
-                  className="border-t border-slate-100
-                    hover:bg-slate-50"
-                >
-                  <td className="px-5 py-5">
-                    <p className="font-semibold">
-                      {campaign.name}
-                    </p>
-                    <p className="text-xs text-slate-400 mt-1">
-                      {campaign.department}
-                    </p>
+              {filtered.map((c) => (
+                <tr key={c.id} onClick={() => setSelected(c)}
+                  className="border-t border-stone-100 hover:bg-stone-50 cursor-pointer group">
+                  <td className="px-5 py-4">
+                    <p className="font-semibold">{c.name}</p>
+                    <p className="text-xs text-stone-400 mt-0.5">{c.department}</p>
                   </td>
-
-                  <td className="px-5 py-5">
-                    {campaign.type}
-                  </td>
-
-                  <td className="px-5 py-5 whitespace-nowrap">
-                    {formatDate(campaign.startDate)}
-                  </td>
-
-                  <td className="px-5 py-5">
-                    {campaign.recipients}
-                  </td>
-
-                  <td className="px-5 py-5
-                    font-medium text-blue-600">
-                    {calculateRate(
-                      campaign.clicked,
-                      campaign.delivered
-                    )}
-                  </td>
-
-                  <td className="px-5 py-5
-                    font-medium text-emerald-600">
-                    {calculateRate(
-                      campaign.reported,
-                      campaign.delivered
-                    )}
-                  </td>
-
-                  <td className="px-5 py-5">
-                    <span className={`px-3 py-1.5
-                      rounded-full text-xs whitespace-nowrap
-                      ${statusStyles[campaign.status]}`}>
-                      {campaign.status}
+                  <td className="px-5 py-4">
+                    <span className="inline-flex items-center gap-1.5 text-stone-600">
+                      {c.type === 'Deepfake' ? <Video size={15} strokeWidth={1.75} className="text-stone-400" /> : <Mail size={15} strokeWidth={1.75} className="text-stone-400" />}
+                      {c.type}
                     </span>
                   </td>
-
-                  <td className="px-5 py-5">
-                    <button
-                      onClick={() => setSelected(campaign)}
-                      className="p-2 rounded-lg
-                        text-slate-500 hover:bg-blue-50
-                        hover:text-blue-600"
-                      title="Consulter les résultats"
-                      aria-label={`Consulter ${campaign.name}`}
-                    >
-                      <Eye size={19} />
-                    </button>
+                  <td className="px-5 py-4 whitespace-nowrap text-stone-500">
+                    {formatDate(c.startDate)} → {formatDate(c.endDate)}
+                  </td>
+                  <td className="px-5 py-4">{formatNumber(c.recipients)}</td>
+                  <td className="px-5 py-4 font-medium whitespace-nowrap">{formatRate(c.clicked, c.delivered)}</td>
+                  <td className="px-5 py-4 font-medium text-stone-700 whitespace-nowrap">{formatRate(c.reported, c.delivered)}</td>
+                  <td className="px-5 py-4"><Badge tone={statusTone[c.status]}>{c.status}</Badge></td>
+                  <td className="px-5 py-4 text-right">
+                    <ChevronRight size={18} className="text-stone-300 group-hover:text-stone-700 inline" />
                   </td>
                 </tr>
               ))}
-
-              {filteredCampaigns.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="text-center py-12
-                      text-slate-500"
-                  >
-                    Aucune campagne trouvée.
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
+
+          {filtered.length === 0 && (
+            <EmptyState icon={SearchX} title="Aucune campagne trouvée"
+              description="Essayez un autre mot-clé ou un autre statut." />
+          )}
         </div>
 
-        <div className="p-5 border-t border-slate-100
-          text-sm text-slate-500">
-          {filteredCampaigns.length} campagne(s) affichée(s)
+        <div className="px-5 py-4 border-t border-stone-100 text-sm text-stone-500">
+          {filtered.length} campagne(s) affichée(s)
         </div>
-      </section>
+      </Card>
 
-      {/* Détails de la campagne */}
-      {selected && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50
-          flex items-center justify-center p-5">
-
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label="Détails de la campagne"
-            className="bg-white rounded-2xl w-full
-              max-w-2xl shadow-xl p-7
-              max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex justify-between
-              items-start gap-4 mb-6">
-
-              <div>
-                <p className="text-sm text-blue-600">
-                  RAPPORT DE CAMPAGNE
-                </p>
-
-                <h2 className="text-2xl font-bold mt-2">
-                  {selected.name}
-                </h2>
-
-                <p className="text-sm text-slate-500 mt-2">
-                  {formatDate(selected.startDate)}
-                  {' — '}
-                  {formatDate(selected.endDate)}
-                </p>
+      <Modal
+        open={!!selected}
+        onClose={() => setSelected(null)}
+        eyebrow="Rapport de campagne"
+        title={selected?.name ?? ''}
+        subtitle={selected ? `${formatDate(selected.startDate)} — ${formatDate(selected.endDate)} · ${selected.department}` : ''}
+        footer={<Button variant="secondary" onClick={() => setSelected(null)}>Fermer</Button>}
+      >
+        {selected && (
+          <>
+            {selected.status === 'Planifiée' && (
+              <div className="mb-5 pl-4 border-l-2 border-brand-300 text-stone-600 text-sm">
+                Cette campagne n’a pas encore démarré : les résultats seront disponibles à partir du {formatDate(selected.startDate)}.
               </div>
-
-              <button
-                onClick={() => setSelected(null)}
-                aria-label="Fermer"
-                className="p-2 rounded-lg hover:bg-slate-100"
-              >
-                <X size={22} />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
+            )}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 ['Destinataires', selected.recipients],
-                ['Messages délivrés', selected.delivered],
-                ['Clics uniques', selected.clicked],
+                ['Délivrés', selected.delivered],
+                ['Clics', selected.clicked],
                 ['Signalements', selected.reported],
               ].map(([label, value]) => (
-                <div
-                  key={label}
-                  className="bg-slate-50 rounded-xl p-5"
-                >
-                  <p className="text-sm text-slate-500">
-                    {label}
-                  </p>
-
-                  <p className="text-2xl font-bold mt-2">
-                    {value}
-                  </p>
+                <div key={label} className="bg-stone-50 rounded-lg p-4">
+                  <p className="text-xs text-stone-500">{label}</p>
+                  <p className="font-display text-2xl mt-1">{formatNumber(Number(value))}</p>
                 </div>
               ))}
             </div>
 
             <div className="mt-7 space-y-5">
               {[
-                {
-                  label: 'Taux de délivrance',
-                  value: selected.delivered,
-                  total: selected.recipients,
-                  color: 'bg-blue-500',
-                },
-                {
-                  label: 'Taux de clic',
-                  value: selected.clicked,
-                  total: selected.delivered,
-                  color: 'bg-amber-500',
-                },
-                {
-                  label: 'Taux de signalement',
-                  value: selected.reported,
-                  total: selected.delivered,
-                  color: 'bg-emerald-500',
-                },
-              ].map(item => (
+                { label: 'Taux de délivrance', value: selected.delivered, total: selected.recipients, color: 'bg-stone-400' },
+                { label: 'Taux de clic', value: selected.clicked, total: selected.delivered, color: 'bg-brand-500' },
+                { label: 'Taux de signalement', value: selected.reported, total: selected.delivered, color: 'bg-petrol' },
+              ].map((item) => (
                 <div key={item.label}>
-                  <div className="flex justify-between
-                    text-sm mb-2">
+                  <div className="flex justify-between text-sm mb-2">
                     <span>{item.label}</span>
-                    <strong>
-                      {calculateRate(item.value, item.total)}
-                    </strong>
+                    <strong>{formatRate(item.value, item.total)}</strong>
                   </div>
-
-                  <div className="h-3 bg-slate-100
-                    rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full
-                        ${item.color}`}
-                      style={{
-                        width: `${
-                          item.total > 0
-                            ? Math.min(100,
-                                item.value / item.total * 100)
-                            : 0
-                        }%`,
-                      }}
-                    />
-                  </div>
+                  <ProgressBar value={percent(item.value, item.total)} color={item.color} />
                 </div>
               ))}
             </div>
-
-            <div className="mt-7 flex justify-end">
-              <button
-                onClick={() => setSelected(null)}
-                className="bg-slate-900 text-white
-                  rounded-xl px-5 py-2.5 text-sm"
-              >
-                Fermer le rapport
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-
-      <p className="text-xs text-slate-400">
-        CyberAware — Données de démonstration
-      </p>
+          </>
+        )}
+      </Modal>
     </div>
   )
 }

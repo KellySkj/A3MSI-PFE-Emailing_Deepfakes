@@ -1,12 +1,56 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/playfair-display";
+
+/*
+ * Thème CyberAware — sobre et chaleureux.
+ * brand  : rouge bordeaux doux (accent unique de l'interface)
+ * petrol : seconde couleur réservée aux graphiques (validée daltonisme avec brand-500)
+ * Les neutres utilisent la gamme « stone » (gris chauds) de Tailwind.
+ */
+@theme {
+  --font-sans: "Inter Variable", "Segoe UI", sans-serif;
+  --font-display: "Playfair Display Variable", Georgia, serif;
+
+  --color-brand-50: #fbf4f4;
+  --color-brand-100: #f5e4e4;
+  --color-brand-200: #ebc9ca;
+  --color-brand-300: #dca2a5;
+  --color-brand-400: #c8737a;
+  --color-brand-500: #b8474d;
+  --color-brand-600: #a33b41;
+  --color-brand-700: #873137;
+  --color-brand-800: #6f2b30;
+  --color-brand-900: #5c272b;
+  --color-brand-950: #321214;
+
+  --color-petrol: #00889e;
+  --color-canvas: #f7f5f2;
+  --color-surface: #ffffff;
+  --color-ink: #1c1917;
+
+  --animate-fade-in: fade-in 0.25s ease-out;
+  --animate-pop-in: pop-in 0.18s ease-out;
+
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+}
 
 :root {
-  font-family: Inter, "Segoe UI", sans-serif;
-  color: #0f172a;
-  background-color: #f4f6fa;
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background-color: var(--color-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
 }
 
 body {
@@ -24,6 +68,97 @@ button {
 }
 
 ::selection {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--color-stone-200);
+  color: var(--color-stone-900);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Chiffres alignés pour les indicateurs (Playfair utilise des chiffres elzéviriens par défaut) */
+.font-display {
+  font-variant-numeric: lining-nums;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mode sombre : on redéfinit les neutres, toute l'interface suit.     */
+/* ------------------------------------------------------------------ */
+:root.dark {
+  color-scheme: dark;
+  --color-canvas: #161413;
+  --color-surface: #1f1c1a;
+  --color-ink: #f3efec;
+  --color-petrol: #1ba3b8;
+
+  --color-stone-50: #262220;
+  --color-stone-100: #2c2826;
+  --color-stone-200: #3a3532;
+  --color-stone-300: #4a4542;
+  --color-stone-400: #78716c;
+  --color-stone-500: #a29a94;
+  --color-stone-600: #bdb6b0;
+  --color-stone-700: #d6d0cb;
+  --color-stone-800: #e7e2de;
+  --color-stone-900: #f3efec;
+  --color-stone-950: #faf8f6;
+}
+
+/* Le menu latéral reste sombre dans les deux modes : il garde les neutres d'origine */
+:root.dark [data-scope="sidebar"] {
+  --color-stone-100: #f5f5f4;
+  --color-stone-200: #e7e5e4;
+  --color-stone-300: #d6d3d1;
+  --color-stone-400: #a8a29e;
+  --color-stone-500: #78716c;
+}
+:root.dark [data-scope="sidebar"] {
+  background-color: #0f0d0c;
+}
+
+/* ------------------------------------------------------------------ */
+/* Couleurs d'accent (bordeaux par défaut, défini dans @theme)         */
+/* ------------------------------------------------------------------ */
+[data-accent="terracotta"] {
+  --color-brand-50: #fcf5f1; --color-brand-100: #f8e6dc; --color-brand-200: #f0cab7;
+  --color-brand-300: #e5a688; --color-brand-400: #d77d58; --color-brand-500: #c86139;
+  --color-brand-600: #b04e2d; --color-brand-700: #8f3f27; --color-brand-800: #733425;
+  --color-brand-900: #5e2d22; --color-brand-950: #331510;
+}
+[data-accent="sapin"] {
+  --color-brand-50: #f2f7f4; --color-brand-100: #e0ece5; --color-brand-200: #c2d9cb;
+  --color-brand-300: #98bea8; --color-brand-400: #6a9c80; --color-brand-500: #4a7f63;
+  --color-brand-600: #3a684f; --color-brand-700: #305441; --color-brand-800: #294436;
+  --color-brand-900: #22382d; --color-brand-950: #121f19;
+}
+[data-accent="prune"] {
+  --color-brand-50: #faf5f8; --color-brand-100: #f3e6ef; --color-brand-200: #e7cde0;
+  --color-brand-300: #d4a8c7; --color-brand-400: #bb7ca6; --color-brand-500: #a35c8b;
+  --color-brand-600: #8a4a74; --color-brand-700: #713d5f; --color-brand-800: #5e3450;
+  --color-brand-900: #4f2e44; --color-brand-950: #2d1626;
+}
+[data-accent="encre"] {
+  --color-brand-50: #f4f6f9; --color-brand-100: #e5eaf1; --color-brand-200: #cbd5e3;
+  --color-brand-300: #a3b4cc; --color-brand-400: #7590b1; --color-brand-500: #557398;
+  --color-brand-600: #435c7e; --color-brand-700: #384b67; --color-brand-800: #314056;
+  --color-brand-900: #2c3749; --color-brand-950: #1c2230;
+}
+[data-accent="graphite"] {
+  --color-brand-50: #f7f7f6; --color-brand-100: #ececea; --color-brand-200: #d8d7d4;
+  --color-brand-300: #b9b7b2; --color-brand-400: #94918a; --color-brand-500: #78756e;
+  --color-brand-600: #5f5c56; --color-brand-700: #4d4b46; --color-brand-800: #3d3b38;
+  --color-brand-900: #2e2d2a; --color-brand-950: #1a1918;
+}
+
+/* ------------------------------------------------------------------ */
+/* Style typographique                                                 */
+/* ------------------------------------------------------------------ */
+[data-font="modern"] {
+  --font-display: "Inter Variable", "Segoe UI", sans-serif;
+}
+[data-font="modern"] .font-display {
+  letter-spacing: -0.02em;
 }
