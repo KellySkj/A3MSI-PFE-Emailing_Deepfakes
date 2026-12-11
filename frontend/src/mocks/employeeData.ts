@@ -1,4 +1,5 @@
-import type { EmployeeStats, RiskLevel } from '../types/employee'
+import type { EmployeeStats } from '../types/employee'
+import { computeRisk } from '../lib/risk'
 
 // [prenom, nom, service, poste, campagnes, clics, signalements, formations, dernière activité]
 const rows: [string, string, string, string, number, number, number, number, string][] = [
@@ -23,14 +24,6 @@ const rows: [string, string, string, string, number, number, number, number, str
   ['Alice', 'Vincent', 'Commercial', 'Assistante commerciale', 5, 2, 0, 0, '2026-11-18'],
   ['Arthur', 'Fournier', 'Finance', 'Analyste financier', 5, 1, 2, 1, '2026-12-06'],
 ]
-
-function computeRisk(campaigns: number, clicks: number, reports: number): RiskLevel {
-  const clickRate = clicks / campaigns
-  const reportRate = reports / campaigns
-  if (clickRate >= 0.4 || (clickRate > 0 && reportRate < 0.2)) return 'Élevé'
-  if (clickRate > 0 || reportRate < 0.5) return 'Modéré'
-  return 'Faible'
-}
 
 const slug = (s: string) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()

@@ -2,6 +2,9 @@ import { ShieldCheck, ChevronLeft, X } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 import { navigation, sections } from './navigation'
+import { useAsync } from '../../hooks/useAsync'
+import { isMocked } from '../../services/api'
+import { getEmployees } from '../../services/employeeService'
 
 interface SidebarProps {
   collapsed: boolean
@@ -11,6 +14,12 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: SidebarProps) {
+  // Taille de l'annuaire (collaborateurs actifs et services), réelle ou fictive selon VITE_LIVE_DOMAINS
+  const { data: employees } = useAsync(getEmployees)
+  const directory = employees && {
+    employees: employees.filter((e) => e.actif).length,
+    services: new Set(employees.map((e) => e.service)).size,
+  }
   // Sur mobile, le menu est toujours affiché en version complète
   const compact = collapsed && !mobileOpen
 
@@ -92,8 +101,12 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
         <div className="p-3 border-t border-white/10">
           {!compact && (
             <div className="px-3 py-3">
-              <p className="text-sm text-stone-100">Entreprise Démo</p>
-              <p className="text-xs text-stone-500 mt-0.5">20 collaborateurs · 6 services</p>
+              <p className="text-sm text-stone-100">{isMocked('employees') ? 'Entreprise Démo' : 'Annuaire importé'}</p>
+              {directory && (
+                <p className="text-xs text-stone-500 mt-0.5">
+                  {directory.employees} collaborateur{directory.employees > 1 ? 's' : ''} · {directory.services} service{directory.services > 1 ? 's' : ''}
+                </p>
+              )}
             </div>
           )}
 

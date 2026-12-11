@@ -27,10 +27,14 @@ import { useAsync } from '../hooks/useAsync'
 import { getEmployees } from '../services/employeeService'
 import { downloadCSV, formatDate, formatRate, percent } from '../lib/format'
 import { riskOrder, riskTone } from '../lib/risk'
+import LoadError from '../components/ui/LoadError'
 import type { EmployeeStats, RiskLevel } from '../types/employee'
 
+/** Affiche « — » pour une valeur pas encore mesurée par le backend. */
+const orDash = (value: number | null) => (value === null ? '—' : String(value))
+
 export default function Users() {
-  const { data: employees, loading } = useAsync(getEmployees)
+  const { data: employees, loading, error, reload } = useAsync(getEmployees, { refreshMs: 30_000 })
   const [search, setSearch] = useState('')
   const [service, setService] = useState('Tous')
   const [risk, setRisk] = useState<RiskLevel | 'Tous'>('Tous')
@@ -53,19 +57,24 @@ export default function Users() {
       .sort((a, b) => riskOrder.indexOf(a.risk) - riskOrder.indexOf(b.risk))
   }, [employees, search, service, risk])
 
+  if (error) return <LoadError onRetry={reload} />
   if (loading || !employees) return <PageSkeleton />
 
+  const active = employees.filter((e) => e.actif).length
   const highRisk = employees.filter((e) => e.risk === 'Élevé').length
-  const trained = employees.filter((e) => e.trainingsCompleted > 0).length
+  const trainingMeasured = employees.every((e) => e.trainingsCompleted !== null)
+  const trained = employees.filter((e) => (e.trainingsCompleted ?? 0) > 0).length
   const totalCampaigns = employees.reduce((t, e) => t + e.campaignsReceived, 0)
-  const totalReports = employees.reduce((t, e) => t + e.reports, 0)
+  const totalReports = employees.some((e) => e.reports === null)
+    ? null
+    : employees.reduce((t, e) => t + (e.reports ?? 0), 0)
 
   function exportCSV() {
     downloadCSV('collaborateurs.csv', [
       ['Prénom', 'Nom', 'E-mail', 'Service', 'Poste', 'Simulations', 'Clics', 'Signalements', 'Formations', 'Risque'],
       ...filtered.map((e) => [
         e.prenom, e.nom, e.email, e.service, e.poste,
-        e.campaignsReceived, e.clicks, e.reports, e.trainingsCompleted, e.risk,
+        e.campaignsReceived, e.clicks, e.reports ?? 'non mesuré', e.trainingsCompleted ?? 'non suivi', e.risk,
       ]),
     ])
   }
@@ -84,14 +93,15 @@ export default function Users() {
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <KpiCard title="Collaborateurs actifs" value={String(employees.length)} icon={UsersIcon}
-          description={`${services.length} services`} />
+        <KpiCard title="Collaborateurs actifs" value={String(active)} icon={UsersIcon}
+          description={`${services.length} service(s)`} />
         <KpiCard title="Profils à risque élevé" value={String(highRisk)} icon={AlertTriangle}
           description="À accompagner en priorité" />
         <KpiCard title="Taux de signalement" value={formatRate(totalReports, totalCampaigns)} icon={Flag}
-          description="Sur toutes les simulations" />
-        <KpiCard title="Formés au moins une fois" value={formatRate(trained, employees.length)} icon={GraduationCap}
-          description={`${trained} / ${employees.length} collaborateurs`} />
+          description={totalReports === null ? 'Pas encore mesuré' : 'Sur toutes les simulations'} />
+        <KpiCard title="Formés au moins une fois"
+          value={trainingMeasured ? formatRate(trained, employees.length) : '—'} icon={GraduationCap}
+          description={trainingMeasured ? `${trained} / ${employees.length} collaborateurs` : 'Pas encore suivi'} />
       </div>
 
       <Card flush>
@@ -160,11 +170,12 @@ export default function Users() {
                   </td>
                   <td className="px-5 py-3.5 text-stone-600">{e.service}</td>
                   <td className="px-5 py-3.5">{e.campaignsReceived}</td>
-                  <td className={`px-5 py-3.5 font-medium ${e.clicks > 0 ? 'text-brand-600' : 'text-stone-400'}`}>
+                  <td title="Simulations où la personne a cliqué"
+                    className={`px-5 py-3.5 font-medium ${e.clicks > 0 ? 'text-brand-600' : 'text-stone-400'}`}>
                     {e.clicks}
                   </td>
-                  <td className="px-5 py-3.5 font-medium text-stone-700">{e.reports}</td>
-                  <td className="px-5 py-3.5">{e.trainingsCompleted}</td>
+                  <td className="px-5 py-3.5 font-medium text-stone-700">{orDash(e.reports)}</td>
+                  <td className="px-5 py-3.5">{orDash(e.trainingsCompleted)}</td>
                   <td className="px-5 py-3.5"><Badge tone={riskTone[e.risk]}>{e.risk}</Badge></td>
                   <td className="px-5 py-3.5 text-right">
                     <ChevronRight size={18} className="text-stone-300 group-hover:text-stone-700 inline" />
@@ -227,13 +238,13 @@ function EmployeeDetail({ employee: e }: { employee: EmployeeStats }) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           ['Simulations', e.campaignsReceived],
-          ['Clics', e.clicks],
+          ['Simulations cliquées', e.clicks],
           ['Signalements', e.reports],
           ['Formations', e.trainingsCompleted],
         ].map(([label, value]) => (
           <div key={label} className="bg-stone-50 rounded-lg p-4">
             <p className="text-xs text-stone-500">{label}</p>
-            <p className="font-display text-2xl mt-1">{value}</p>
+            <p className="font-display text-2xl mt-1">{orDash(value as number | null)}</p>
           </div>
         ))}
       </div>
@@ -256,7 +267,8 @@ function EmployeeDetail({ employee: e }: { employee: EmployeeStats }) {
       </div>
 
       <p className="text-xs text-stone-400">
-        Dernière activité : {formatDate(e.lastActivity)} · Identifiant AD : {e.object_id}
+        {e.totalClicks !== undefined && e.totalClicks > e.clicks && <>{e.totalClicks} clics au total · </>}
+        Dernière activité : {e.lastActivity ? formatDate(e.lastActivity) : 'aucune'} · Identifiant AD : {e.object_id}
       </p>
     </div>
   )

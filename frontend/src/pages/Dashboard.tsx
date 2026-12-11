@@ -8,6 +8,7 @@ import {
   Sparkles,
   GraduationCap,
   Radio,
+  Inbox,
 } from 'lucide-react'
 import {
   ResponsiveContainer,
@@ -29,6 +30,8 @@ import ChartTooltip from '../components/ui/ChartTooltip'
 import { legendText } from '../components/ui/legendText'
 import ProgressBar from '../components/ui/ProgressBar'
 import { PageSkeleton } from '../components/ui/Skeleton'
+import LoadError from '../components/ui/LoadError'
+import EmptyState from '../components/ui/EmptyState'
 import KpiCard from '../components/dashboard/KpiCard'
 import { useAsync } from '../hooks/useAsync'
 import { useTheme } from '../theme/ThemeProvider'
@@ -41,20 +44,30 @@ export default function Dashboard() {
   // Couleurs des graphiques selon le mode clair/sombre (palette validée daltonisme)
   const { chart: COLORS } = useTheme()
   const axis = { fontSize: 12, axisLine: false, tickLine: false, stroke: COLORS.axis } as const
-  const { data, loading } = useAsync(loadAll)
+  const { data, loading, error, reload } = useAsync(loadAll, { refreshMs: 30_000 })
 
+  if (error) return <LoadError onRetry={reload} />
   if (loading || !data) return <PageSkeleton />
   const [monthlyData, departmentData, campaigns] = data
 
-  const completed = campaigns.filter((c) => c.status === 'Terminée')
-  const running = campaigns.find((c) => c.status === 'En cours')
+  const completed = campaigns.filter((c) => c.status === 'Envoyée')
+  // Dernière campagne envoyée (la plus récente)
+  const latest = [...completed].sort((a, b) => b.startDate.localeCompare(a.startDate))[0]
   const delivered = completed.reduce((t, c) => t + c.delivered, 0)
   const clicked = completed.reduce((t, c) => t + c.clicked, 0)
-  const reported = completed.reduce((t, c) => t + c.reported, 0)
+  // null si au moins une campagne n'a pas de mesure du signalement
+  const reported = completed.some((c) => c.reported === null)
+    ? null
+    : completed.reduce((t, c) => t + (c.reported ?? 0), 0)
 
   const last = monthlyData[monthlyData.length - 1]
   const prev = monthlyData[monthlyData.length - 2]
   const fmt = (n: number) => Math.abs(n).toFixed(1).replace('.', ',')
+  const clickTrend = last && prev ? `${fmt(last.clicks - prev.clicks)} pts` : undefined
+  const reportTrend = last?.reports != null && prev?.reports != null
+    ? `${fmt(last.reports - prev.reports)} pts` : undefined
+  const noData = <EmptyState icon={Inbox} title="Aucune campagne envoyée"
+    description="Les graphiques apparaîtront après le premier envoi." />
 
   return (
     <div className="space-y-7">
@@ -62,15 +75,15 @@ export default function Dashboard() {
         eyebrow="Pilotage de la sécurité"
         title="Vue d’ensemble"
         description="Suivez la vigilance et la sensibilisation cyber de votre organisation."
-        actions={
+        actions={monthlyData.length > 0 && (
           <span className="bg-surface border border-stone-200 px-4 py-2 rounded-lg text-sm text-stone-600">
-            {monthlyData[0].month} — {last.month} 2026
+            {monthlyData.length > 1 ? `${monthlyData[0].month} — ${last.month}` : last.month}
           </span>
-        }
+        )}
       />
 
-      {/* Bandeau campagne en cours */}
-      {running && (
+      {/* Bandeau dernière campagne envoyée */}
+      {latest && (
         <Link
           to="/campaigns"
           className="group flex items-center gap-5 flex-wrap rounded-xl px-6 py-5 bg-surface
@@ -79,16 +92,16 @@ export default function Dashboard() {
           <Radio size={20} strokeWidth={1.75} className="text-brand-500" />
           <div className="flex-1 min-w-[200px]">
             <p className="text-[11px] tracking-[0.18em] uppercase text-stone-400">
-              Campagne en cours · jusqu’au {formatDate(running.endDate)}
+              Dernière campagne · envoyée le {formatDate(latest.startDate)}
             </p>
-            <p className="font-display text-lg mt-1">{running.name}</p>
+            <p className="font-display text-lg mt-1">{latest.name}</p>
           </div>
           <div className="w-full sm:w-64">
             <div className="flex justify-between text-xs text-stone-500 mb-2">
-              <span>{running.reported} signalements</span>
-              <span>{formatRate(running.reported, running.delivered)}</span>
+              <span>{latest.clicked} clic(s) sur {latest.delivered}</span>
+              <span>{formatRate(latest.clicked, latest.delivered)}</span>
             </div>
-            <ProgressBar value={percent(running.reported, running.delivered)} color="bg-petrol" size="sm" />
+            <ProgressBar value={percent(latest.clicked, latest.delivered)} color="bg-brand-500" size="sm" />
           </div>
           <ArrowRight size={18} className="text-stone-300 group-hover:text-stone-700 group-hover:translate-x-1 transition-all" />
         </Link>
@@ -96,19 +109,20 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         <KpiCard title="E-mails délivrés" value={formatNumber(delivered)} icon={Mail}
-          description={`${completed.length} campagnes terminées`} />
+          description={`${completed.length} campagne(s) envoyée(s)`} />
         <KpiCard title="Taux de clic" value={formatRate(clicked, delivered)} icon={MousePointerClick}
-          trend={`${fmt(last.clicks - prev.clicks)} pts`} direction="down" description="sur le dernier mois" />
+          trend={clickTrend} direction="down" description={clickTrend ? 'sur le dernier mois' : 'toutes campagnes'} />
         <KpiCard title="Taux de signalement" value={formatRate(reported, delivered)} icon={Flag}
-          trend={`${fmt(last.reports - prev.reports)} pts`} direction="up" description="sur le dernier mois" />
+          trend={reportTrend} direction="up"
+          description={reported === null ? 'pas encore mesuré' : reportTrend ? 'sur le dernier mois' : 'toutes campagnes'} />
         <KpiCard title="Campagnes" value={String(campaigns.length)} icon={ShieldCheck}
-          description={`dont ${campaigns.length - completed.length} actives ou planifiées`} />
+          description={`dont ${campaigns.length - completed.length} non envoyée(s)`} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-5">
         <Card className="xl:col-span-3" title="Évolution de la vigilance"
           description="Part des destinataires ayant cliqué vs signalé (%)">
-          <ResponsiveContainer width="100%" height={300}>
+          {monthlyData.length === 0 ? noData : <ResponsiveContainer width="100%" height={300}>
             <AreaChart data={monthlyData} margin={{ top: 10, right: 10, left: -10 }}>
               <defs>
                 <linearGradient id="reportGradient" x1="0" y1="0" x2="0" y2="1">
@@ -130,12 +144,12 @@ export default function Dashboard() {
               <Area type="monotone" dataKey="clicks" name="Clics" stroke={COLORS.clicks}
                 strokeWidth={2} fill="url(#clickGradient)" activeDot={{ r: 5 }} />
             </AreaChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </Card>
 
         <Card className="xl:col-span-2" title="Résultats par service" description="Clics et signalements (%)"
           actions={<Link to="/analytics" className="text-xs text-stone-500 hover:text-stone-900 underline-offset-4 hover:underline">Détails</Link>}>
-          <ResponsiveContainer width="100%" height={300}>
+          {departmentData.length === 0 ? noData : <ResponsiveContainer width="100%" height={300}>
             <BarChart data={departmentData} margin={{ top: 10, left: -10 }} barGap={2}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={COLORS.grid} />
               <XAxis dataKey="name" {...axis} fontSize={11} />
@@ -145,12 +159,12 @@ export default function Dashboard() {
               <Bar dataKey="clicks" name="Clics" fill={COLORS.clicks} radius={[4, 4, 0, 0]} />
               <Bar dataKey="reports" name="Signalements" fill={COLORS.reports} radius={[4, 4, 0, 0]} />
             </BarChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </Card>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        <Card flush className="xl:col-span-2" title="Dernières campagnes" description="Résultats des simulations terminées"
+        <Card flush className="xl:col-span-2" title="Dernières campagnes" description="Résultats des simulations envoyées"
           actions={<Link to="/campaigns" className="text-xs text-stone-500 hover:text-stone-900 underline-offset-4 hover:underline">Tout voir</Link>}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">

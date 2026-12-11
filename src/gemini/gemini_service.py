@@ -5,13 +5,17 @@ import json
 
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types
+from google.genai import types, errors
 from pydantic import BaseModel
 
 load_dotenv()
 
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+# Repère remplacé à l'envoi par le lien de suivi propre à chaque destinataire
+# (voir campaignRoutes.js). Gemini ne génère jamais d'URL réelle.
+LINK_PLACEHOLDER = "{{LIEN}}"
 
 
 class Scenario(BaseModel):
@@ -23,6 +27,36 @@ class Scenario(BaseModel):
     indices_suspects: list[str]
     explication_pedagogique: str
     difficulte: str
+
+class GeminiUnavailableError(Exception):
+    """Gemini est saturé ou a refusé la requête (quota) malgré les nouvelles tentatives."""
+
+
+# Erreurs temporaires côté Google : surcharge (503) ou quota dépassé (429)
+RETRYABLE_CODES = {429, 500, 503}
+RETRY_DELAYS = [2, 5, 10]  # secondes d'attente entre les tentatives
+
+
+def call_gemini_with_retry(**kwargs):
+    """Appelle Gemini en réessayant quand le service est temporairement saturé."""
+
+    last_error = None
+
+    for delay in [0] + RETRY_DELAYS:
+        if delay:
+            print(f"Gemini indisponible, nouvelle tentative dans {delay} s...")
+            time.sleep(delay)
+        try:
+            return client.models.generate_content(**kwargs)
+        except errors.APIError as error:
+            if error.code not in RETRYABLE_CODES:
+                raise
+            last_error = error
+
+    raise GeminiUnavailableError(
+        f"Gemini est indisponible ({last_error.code}) après {len(RETRY_DELAYS) + 1} tentatives."
+    )
+
 
 def generate_scenario(contexte):
 
@@ -68,9 +102,18 @@ def generate_scenario(contexte):
     - Utiliser uniquement des personnes et organisations fictives.
     - Ne demander aucun mot de passe, identifiant ou donnée personnelle.
     - Ne demander aucun paiement, virement ou changement de coordonnées bancaires.
-    - Ne générer aucune URL, aucun lien cliquable ni domaine externe.
+    - Ne générer aucune URL ni aucun nom de domaine.
+    - Le seul lien autorisé est le repère {LINK_PLACEHOLDER}, remplacé par la
+      plateforme au moment de l'envoi.
     - Ne créer aucun formulaire ou mécanisme de collecte.
     - Si une action est proposée, elle doit rester simulée et sans effet réel.
+
+    Lien de l'e-mail :
+    - Le mail doit inviter le destinataire à cliquer sur un unique lien,
+      de manière cohérente avec le prétexte (consulter un document,
+      vérifier une information, accéder à un planning, etc.).
+    - Dans le corps texte, écrire exactement {LINK_PLACEHOLDER} à l'endroit du lien.
+    - Le repère {LINK_PLACEHOLDER} doit apparaître une seule fois dans chaque version.
 
     Contenu pédagogique :
     - Inclure plusieurs indices suspects, mais discrets.
@@ -83,8 +126,9 @@ def generate_scenario(contexte):
     - Conserver exactement le même contenu et le même sens.
     - Utiliser du CSS inline et une mise en page responsive.
     - Utiliser uniquement des éléments compatibles avec les clients mail.
-    - Ne pas utiliser JavaScript, de ressources externes ou de liens.
-    - Ne pas utiliser de balise <a>.
+    - Ne pas utiliser JavaScript ni de ressources externes (images, polices).
+    - Utiliser une seule balise <a>, dont l'attribut href vaut exactement
+      {LINK_PLACEHOLDER} (par exemple : <a href="{LINK_PLACEHOLDER}">Consulter le document</a>).
 
     Difficulté :
     - Le champ difficulte doit obligatoirement être :
@@ -95,7 +139,7 @@ def generate_scenario(contexte):
 
     debut = time.perf_counter()
 
-    response = client.models.generate_content(
+    response = call_gemini_with_retry(
         model=model,
         contents=prompt,
         config=types.GenerateContentConfig(

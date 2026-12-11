@@ -8,12 +8,17 @@ import {
     getCampaignRecipients,
     getCampaigns,
     getCampaignStats,
+    getCampaignsOverview,
     updateCampaignRecipientStatus,
     updateCampaignStatus
 } from "../gemini/geminiClient.js";
 import {sendMail} from "../email/emailService.js";
 
 const router = express.Router();
+
+// Repère du lien de suivi inséré par Gemini ({{LIEN}}, toléré aussi en {LIEN})
+const LINK_PLACEHOLDER = /\{\{?\s*LIEN\s*\}?\}/i;
+const LINK_PLACEHOLDER_ALL = new RegExp(LINK_PLACEHOLDER.source, "gi");
 
 
 // Récupérer toutes les campagnes
@@ -73,6 +78,21 @@ router.post("/generate", async (req, res) => {
     }
 });
 
+// Résumé des campagnes avec leurs chiffres (utilisé par la console)
+router.get("/overview", async (req, res) => {
+    try {
+        // Chiffres en direct : pas de mise en cache par le navigateur
+        res.set("Cache-Control", "no-store");
+        res.json(await getCampaignsOverview());
+
+    } catch (error) {
+        console.error("Erreur de récupération du résumé des campagnes :", error);
+        res.status(500).json({
+            error: "Impossible de récupérer les campagnes"
+        });
+    }
+});
+
 // Récupérer une campagne et son aperçu
 router.get("/:id", async (req, res) => {
     try {
@@ -106,7 +126,8 @@ router.get("/:id/stats", async (req, res) => {
 // Envoyer une campagne à tous ses destinataires
 router.post("/:id/send", async (req, res) => {
     const campaignId = Number(req.params.id);
-    //const testEmail = process.env.TEST_EMAIL;
+    const testEmail = process.env.TEST_EMAIL;
+    const trackingBaseUrl = (process.env.TRACKING_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 
     try {
         // 1. Vérifier que la campagne existe
@@ -132,12 +153,19 @@ router.post("/:id/send", async (req, res) => {
             });
         }
 
+        // 3 bis. Vérifier que le mail contient le repère du lien de suivi
+        if (!LINK_PLACEHOLDER.test(campaign.email_html)) {
+            return res.status(400).json({
+                error: "La campagne ne contient pas de lien de suivi ({{LIEN}}). Générez une nouvelle campagne."
+            });
+        }
+
         // 4. Vérifier l'adresse personnelle de test
-        //if (!testEmail) {
-        //return res.status(500).json({
-        //error: "La variable TEST_EMAIL est absente."
-        //});
-        //}
+        if (!testEmail) {
+            return res.status(500).json({
+                error: "La variable TEST_EMAIL est absente."
+            });
+        }
 
         // 5. Récupérer les destinataires
         const recipientsData = await getCampaignRecipients(campaignId);
@@ -171,17 +199,21 @@ router.post("/:id/send", async (req, res) => {
                 }
                 const prenom = recipient.prenom;
 
-                // Personnaliser les contenus
+                // Lien de suivi propre à ce destinataire
+                const trackingLink = `${trackingBaseUrl}/t/${recipient.tracking_token}`;
+
+                // Personnaliser les contenus (prénom + lien de suivi)
                 const personalize = (content) =>
-                    content.replace(/\{\{?PRENOM\}?\}/gi, prenom);
+                    content
+                        .replace(/\{\{?PRENOM\}?\}/gi, () => prenom)
+                        .replace(LINK_PLACEHOLDER_ALL, () => trackingLink);
 
                 const subject = personalize(campaign.email_subject);
                 const html = personalize(campaign.email_html);
                 const text = personalize(campaign.email_text);
 
                 // Envoyer uniquement à l'adresse personnelle de test
-                //await sendMail(testEmail, subject, text, html);
-                await sendMail(email, subject, text, html);
+                await sendMail(testEmail, subject, text, html);
 
                 // Enregistrer le succès
                 await updateCampaignRecipientStatus(
@@ -227,7 +259,7 @@ router.post("/:id/send", async (req, res) => {
             sent_count: sentCount,
             failed_count: failedCount,
             total_recipients: recipients.length,
-            //test_email: testEmail,
+            test_email: testEmail,
             pending_count: pendingCount,
         });
 

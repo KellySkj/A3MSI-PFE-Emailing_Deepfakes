@@ -1,0 +1,2 @@
+### Statistiques de la campagne (remplacer 1 par l'id de la campagne)
+GET http://localhost:3000/campaigns/1/stats

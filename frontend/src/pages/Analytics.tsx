@@ -30,6 +30,8 @@ import { legendText } from '../components/ui/legendText'
 import ProgressBar from '../components/ui/ProgressBar'
 import Badge from '../components/ui/Badge'
 import { PageSkeleton } from '../components/ui/Skeleton'
+import LoadError from '../components/ui/LoadError'
+import { isMocked } from '../services/api'
 import KpiCard from '../components/dashboard/KpiCard'
 import { useAsync } from '../hooks/useAsync'
 import { useTheme } from '../theme/ThemeProvider'
@@ -46,7 +48,7 @@ export default function Analytics() {
   // Couleurs des graphiques selon le mode clair/sombre (palette validée daltonisme)
   const { chart: COLORS } = useTheme()
   const axis = { fontSize: 12, axisLine: false, tickLine: false, stroke: COLORS.axis } as const
-  const { data, loading } = useAsync(loadAll)
+  const { data, loading, error, reload } = useAsync(loadAll)
   const [range, setRange] = useState<3 | 6>(6)
   const [showTable, setShowTable] = useState(false)
 
@@ -56,12 +58,14 @@ export default function Analytics() {
 
     // Par service : taux calculés à partir des collaborateurs
     const byService = Object.values(
-      employees.reduce<Record<string, { name: string; sent: number; clicks: number; reports: number }>>(
+      employees.reduce<Record<string, { name: string; sent: number; clicks: number; reports: number | null }>>(
         (acc, e) => {
           acc[e.service] ??= { name: e.service, sent: 0, clicks: 0, reports: 0 }
-          acc[e.service].sent += e.campaignsReceived
-          acc[e.service].clicks += e.clicks
-          acc[e.service].reports += e.reports
+          const group = acc[e.service]
+          group.sent += e.campaignsReceived
+          group.clicks += e.clicks
+          // Une seule valeur non mesurée rend le taux du service non mesuré
+          group.reports = group.reports === null || e.reports === null ? null : group.reports + e.reports
           return acc
         },
         {},
@@ -70,7 +74,7 @@ export default function Analytics() {
       .map((s) => ({
         name: s.name,
         clicks: +percent(s.clicks, s.sent).toFixed(1),
-        reports: +percent(s.reports, s.sent).toFixed(1),
+        reports: s.reports === null ? null : +percent(s.reports, s.sent).toFixed(1),
       }))
       .sort((a, b) => b.clicks - a.clicks)
 
@@ -81,7 +85,7 @@ export default function Analytics() {
       return {
         name: type === 'Email' ? 'Phishing e-mail' : 'Deepfake',
         clicks: +percent(list.reduce((t, c) => t + c.clicked, 0), delivered).toFixed(1),
-        reports: +percent(list.reduce((t, c) => t + c.reported, 0), delivered).toFixed(1),
+        reports: +percent(list.reduce((t, c) => t + (c.reported ?? 0), 0), delivered).toFixed(1),
       }
     })
 
@@ -93,14 +97,17 @@ export default function Analytics() {
     return { monthly, byService, byType, riskCounts, total: employees.length }
   }, [data])
 
+  if (error) return <LoadError onRetry={reload} />
   if (loading || !computed) return <PageSkeleton />
 
   const monthly = computed.monthly.slice(-range)
   const first = monthly[0]
   const last = monthly[monthly.length - 1]
-  const clickDelta = last.clicks - first.clicks
-  const reportDelta = last.reports - first.reports
+  const clickDelta = first && last ? last.clicks - first.clicks : 0
+  const reportDelta = first?.reports != null && last?.reports != null ? last.reports - first.reports : null
   const fmt = (n: number) => Math.abs(n).toFixed(1).replace('.', ',')
+  /** « 12,5 % », ou « — » si la valeur n'est pas mesurée */
+  const fmtPct = (n: number | null | undefined) => (n == null ? '—' : `${fmt(n)} %`)
 
   return (
     <div className="space-y-7">
@@ -126,14 +133,20 @@ export default function Analytics() {
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <KpiCard title="Taux de clic (dernier mois)" value={`${fmt(last.clicks)} %`} icon={MousePointerClick}
-          trend={`${fmt(clickDelta)} pts`} direction={clickDelta <= 0 ? 'down' : 'up'} positive={clickDelta <= 0}
-          description={`depuis ${first.month}`} />
-        <KpiCard title="Taux de signalement" value={`${fmt(last.reports)} %`} icon={Flag}
-          trend={`${fmt(reportDelta)} pts`} direction={reportDelta >= 0 ? 'up' : 'down'} positive={reportDelta >= 0}
-          description={`depuis ${first.month}`} />
-        <KpiCard title="Délai moyen de signalement" value="14 min" icon={Timer}
-          trend="-9 min" direction="down" description="vs campagne précédente" />
+        <KpiCard title="Taux de clic (dernier mois)" value={fmtPct(last?.clicks)} icon={MousePointerClick}
+          trend={monthly.length > 1 ? `${fmt(clickDelta)} pts` : undefined}
+          direction={clickDelta <= 0 ? 'down' : 'up'} positive={clickDelta <= 0}
+          description={first ? `depuis ${first.month}` : 'aucune campagne envoyée'} />
+        <KpiCard title="Taux de signalement" value={fmtPct(last?.reports)} icon={Flag}
+          trend={reportDelta !== null && monthly.length > 1 ? `${fmt(reportDelta)} pts` : undefined}
+          direction={(reportDelta ?? 0) >= 0 ? 'up' : 'down'} positive={(reportDelta ?? 0) >= 0}
+          description={reportDelta === null ? 'pas encore mesuré' : `depuis ${first.month}`} />
+        {isMocked('campaigns') ? (
+          <KpiCard title="Délai moyen de signalement" value="14 min" icon={Timer}
+            trend="-9 min" direction="down" description="vs campagne précédente" />
+        ) : (
+          <KpiCard title="Délai moyen de signalement" value="—" icon={Timer} description="pas encore mesuré" />
+        )}
         <KpiCard title="Profils à faible risque" value={`${computed.riskCounts[2].count} / ${computed.total}`}
           icon={ShieldCheck} description="collaborateurs" />
       </div>
@@ -163,8 +176,8 @@ export default function Analytics() {
                 {monthly.map((m) => (
                   <tr key={m.month} className="border-t border-stone-100">
                     <td className="py-2.5">{m.month}</td>
-                    <td className="text-right">{fmt(m.clicks)} %</td>
-                    <td className="text-right">{fmt(m.reports)} %</td>
+                    <td className="text-right">{fmtPct(m.clicks)}</td>
+                    <td className="text-right">{fmtPct(m.reports)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -199,7 +212,7 @@ export default function Analytics() {
                 </div>
                 <ProgressBar
                   value={percent(count, computed.total)}
-                  color={{ Élevé: 'bg-brand-600', Modéré: 'bg-brand-300', Faible: 'bg-stone-400' }[level]}
+                  color={{ 'Élevé': 'bg-brand-600', 'Modéré': 'bg-brand-300', 'Faible': 'bg-stone-400', 'Non évalué': 'bg-stone-200' }[level]}
                 />
               </div>
             ))}

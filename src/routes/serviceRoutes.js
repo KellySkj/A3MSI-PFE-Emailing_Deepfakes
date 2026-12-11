@@ -1,9 +1,23 @@
 // consultation et modification de services
 
 import express from "express";
-import {getServiceData, updateServiceContext} from "../gemini/geminiClient.js";
+import {getServiceData, getServices, updateServiceContext} from "../gemini/geminiClient.js";
 
 const router = express.Router();
+
+// Liste des services (utilisée par la console pour choisir la cible)
+router.get("/", async (req, res) => {
+    try {
+        res.json(await getServices());
+
+    } catch (error) {
+        console.error("Erreur de récupération des services :", error);
+
+        res.status(500).json({
+            error: "Impossible de récupérer les services"
+        });
+    }
+});
 
 // Récupération des données d'un service avec GET
 router.get("/:service", async (req, res) => {

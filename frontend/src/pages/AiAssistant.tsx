@@ -22,6 +22,8 @@ import Button from '../components/ui/Button'
 import EmptyState from '../components/ui/EmptyState'
 import { useToast } from '../components/ui/Toast'
 import { generateScenario } from '../services/scenarioService'
+import { isMocked } from '../services/api'
+import AiAssistantLive from './AiAssistantLive'
 import { employeeData } from '../mocks/employeeData'
 import type { Difficulty, GeneratedScenario, ScenarioRequest } from '../types/scenario'
 
@@ -40,7 +42,12 @@ const objectives = [
   'Tester la réaction face à une demande d’identifiants',
 ]
 
+/** Version réelle (backend) si les campagnes sont branchées, sinon démonstration. */
 export default function AiAssistant() {
+  return isMocked('campaigns') ? <AiAssistantDemo /> : <AiAssistantLive />
+}
+
+function AiAssistantDemo() {
   const services = useMemo(() => [...new Set(employeeData.map((e) => e.service))].sort(), [])
   const [form, setForm] = useState<ScenarioRequest>({
     service: 'Finance',

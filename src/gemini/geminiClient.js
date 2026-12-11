@@ -22,6 +22,18 @@ export async function generateScenario(contexte) {
     return scenario;
 }
 
+// Liste des services (nom, nombre d'employés, contexte renseigné ou non)
+export async function getServices() {
+    const response = await fetch(`${PYTHON_API_URL}/services`);
+
+    if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`Erreur API Python (${response.status}) : ${error}`);
+    }
+
+    return await response.json();
+}
+
 // Demande à Python les informations d'un service depuis SQLite via FastAPI
 export async function getServiceData(service) {
     const response = await fetch(
@@ -191,3 +203,50 @@ export async function updateCampaignStatus(campaignId, status) {
 
     return await response.json();
 }
+
+// Enregistrer le clic d'un destinataire et récupérer le contenu pédagogique
+// Retourne null si le jeton est inconnu
+export async function recordClick(token) {
+    const response = await fetch(
+        `${PYTHON_API_URL}/tracking/${encodeURIComponent(token)}/click`,
+        {method: "POST"}
+    );
+
+    if (response.status === 404) {
+        return null;
+    }
+
+    if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`Erreur API Python (${response.status}) : ${error}`);
+    }
+
+    return await response.json();
+}
+
+
+// Résumé des campagnes (chiffres clés) pour la console
+export async function getCampaignsOverview() {
+    const response = await fetch(`${PYTHON_API_URL}/campaigns/overview`);
+
+    if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`Erreur API Python (${response.status}) : ${error}`);
+    }
+
+    return await response.json();
+}
+
+
+// Employés avec leurs résultats aux simulations
+export async function getEmployeesOverview() {
+    const response = await fetch(`${PYTHON_API_URL}/employees`);
+
+    if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`Erreur API Python (${response.status}) : ${error}`);
+    }
+
+    return await response.json();
+}
+

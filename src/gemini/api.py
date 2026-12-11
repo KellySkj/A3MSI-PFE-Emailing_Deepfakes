@@ -1,10 +1,11 @@
 # reçoit le contexte et appelle l'API Gemini
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import Any
 
-from .gemini_service import generate_scenario
+from .gemini_service import generate_scenario, LINK_PLACEHOLDER, GeminiUnavailableError
 from ..data.employees import get_service_contexts, get_employees_by_service
 from ..data.services import get_service_id, update_service_context
 from ..data.campaigns import (
@@ -16,10 +17,26 @@ from ..data.campaigns import (
     update_campaign_recipient_status,
     update_campaign_status
 )
-from ..data.tracking import get_campaign_tracking_stats
+from ..data.tracking import (
+    get_campaign_tracking_stats,
+    get_landing_content,
+    get_campaigns_overview,
+    get_employees_overview,
+    record_tracking_event
+)
 from ..data.init_db import initialize_database
 
 app = FastAPI()
+
+
+# Gemini saturé : on renvoie une erreur 503 claire au lieu d'une erreur 500
+@app.exception_handler(GeminiUnavailableError)
+def gemini_unavailable_handler(request: Request, error: GeminiUnavailableError):
+    print("Gemini indisponible :", error)
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Gemini est temporairement saturé. Réessayez dans quelques minutes."}
+    )
 
 # Initialisation automatique de la base de données
 @app.on_event("startup")
@@ -62,6 +79,33 @@ class CampaignGenerationRequest(BaseModel):
 
 # --- Concernant les services ---
 
+@app.get("/employees")
+def list_employees():
+    """Employés avec leurs résultats aux simulations, pour la console."""
+
+    return get_employees_overview()
+
+
+@app.get("/services")
+def list_services():
+    """Liste des services, avec le nombre d'employés actifs et l'état du contexte."""
+
+    contexts = get_service_contexts()
+
+    return [
+        {
+            "nom": context["service"],
+            "nombre_employes": context["nombre_employes"],
+            # Gemini a besoin d'au moins une description du service
+            "contexte_renseigne": any(
+                context.get(champ)
+                for champ in ("description", "logiciels", "projets", "contexte")
+            ),
+        }
+        for context in contexts.values()
+    ]
+
+
 @app.get("/services/{service}")
 def get_service(service: str):
     try:
@@ -76,7 +120,8 @@ def get_service(service: str):
 
         return {
             "contexte": contexts[service],
-            "employes": employees[service]
+            # Un service peut n'avoir aucun employé actif
+            "employes": employees.get(service, [])
         }
 
     except HTTPException:
@@ -156,6 +201,29 @@ def generate(request: GenerationRequest):
 
 # --- Concernant les campagnes ---
 
+def generate_scenario_with_link(context, attempts=2):
+    """Génère un scénario et vérifie qu'il contient le repère du lien.
+
+    Gemini ne respecte pas toujours la consigne : on relance la génération
+    si le repère {{LIEN}} est absent de la version HTML.
+    """
+
+    for _ in range(attempts):
+        resultat = generate_scenario(context)
+        scenario = resultat["scenario"]
+
+        if LINK_PLACEHOLDER in scenario["html_email"]:
+            # Filet de sécurité pour la version texte
+            if LINK_PLACEHOLDER not in scenario["corps_email"]:
+                scenario["corps_email"] += "\n\n" + LINK_PLACEHOLDER
+            return resultat
+
+    raise HTTPException(
+        status_code=502,
+        detail=f"Le scénario généré ne contient pas le lien {LINK_PLACEHOLDER}. Relancez la génération."
+    )
+
+
 @app.post("/campaigns/generate")
 def generate_campaign_endpoint(request: CampaignGenerationRequest):
 
@@ -179,8 +247,8 @@ def generate_campaign_endpoint(request: CampaignGenerationRequest):
             detail="Aucun employé actif dans ce service"
         )
 
-    # 3. Génération du scénario par Gemini
-    resultat = generate_scenario(context)
+    # 3. Génération du scénario par Gemini (avec vérification du lien)
+    resultat = generate_scenario_with_link(context)
     scenario = resultat["scenario"]
 
     # 4. Récupération de l'identifiant du service
@@ -259,6 +327,13 @@ def get_campaigns():
             status_code=500,
             detail="Impossible de récupérer les campagnes"
         )
+
+
+@app.get("/campaigns/overview")
+def campaigns_overview():
+    """Résumé des campagnes avec envois et clics, pour la console."""
+
+    return get_campaigns_overview()
 
 
 @app.get("/campaigns/{campaign_id}")
@@ -431,3 +506,22 @@ def get_campaign_stats(campaign_id: int):
             status_code=500,
             detail="Impossible de récupérer les statistiques"
         )
+
+
+# --- Concernant le suivi des clics ---
+
+@app.post("/tracking/{tracking_token}/click")
+def track_click(tracking_token: str):
+    """Enregistre le clic d'un destinataire et renvoie le contenu pédagogique."""
+
+    landing = get_landing_content(tracking_token)
+
+    if landing is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Lien de suivi inconnu"
+        )
+
+    record_tracking_event(tracking_token, "click")
+
+    return landing

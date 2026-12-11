@@ -1,4 +1,4 @@
-import { api, mock, USE_MOCKS } from './api'
+import { api, mock, isMocked } from './api'
 import { mockScenario } from '../mocks/scenarioData'
 import { employeeData } from '../mocks/employeeData'
 import type { GeneratedScenario, ScenarioRequest } from '../types/scenario'
@@ -10,7 +10,7 @@ interface GenerateResponse {
 
 /** Route existante : POST /emails/generate { service } */
 export async function generateScenario(req: ScenarioRequest): Promise<GeneratedScenario> {
-  if (USE_MOCKS) {
+  if (isMocked('scenarios')) {
     const count = employeeData.filter((e) => e.service === req.service).length
     return mock(mockScenario(req, count), 1800)
   }

@@ -4,6 +4,7 @@ import { Bell, FlaskConical, Menu, UserRound, Flag, MailCheck, Sparkles, Sun, Mo
 
 import { navigation } from './navigation'
 import { useTheme } from '../../theme/ThemeProvider'
+import { DATA_SOURCE_LABEL } from '../../services/api'
 
 const notifications = [
   { icon: Flag, text: '12 nouveaux signalements sur « Sensibilisation aux deepfakes »', time: 'il y a 2 h' },
@@ -53,10 +54,12 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
       </div>
 
       <div className="flex items-center gap-2 sm:gap-4">
-        <div className="hidden md:flex items-center gap-2 text-stone-500 text-xs">
-          <FlaskConical size={14} strokeWidth={1.75} />
-          Données de démonstration
-        </div>
+        {DATA_SOURCE_LABEL && (
+          <div className="hidden md:flex items-center gap-2 text-stone-500 text-xs">
+            <FlaskConical size={14} strokeWidth={1.75} />
+            {DATA_SOURCE_LABEL}
+          </div>
+        )}
 
         <button
           onClick={() => setAppearance({ mode: resolvedMode === 'dark' ? 'light' : 'dark' })}

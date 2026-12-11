@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { Building2, Send, CalendarRange, Sparkles, Save, Loader2, RotateCcw, FlaskConical, Palette } from 'lucide-react'
+import { Building2, Send, CalendarRange, Sparkles, Save, Loader2, RotateCcw, FlaskConical, Palette, Network } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 
 import PageHeader from '../components/ui/PageHeader'
 import Card from '../components/ui/Card'
 import Button from '../components/ui/Button'
 import AppearancePanel from '../components/settings/AppearancePanel'
+import ServiceContextPanel from '../components/settings/ServiceContextPanel'
 import { PageSkeleton } from '../components/ui/Skeleton'
 import { useToast } from '../components/ui/Toast'
 import { useAsync } from '../hooks/useAsync'
@@ -13,6 +15,7 @@ import type { AppSettings } from '../types/settings'
 
 const tabs = [
   { id: 'apparence', label: 'Apparence', icon: Palette },
+  { id: 'services', label: 'Contexte des services', icon: Network },
   { id: 'organisation', label: 'Organisation', icon: Building2 },
   { id: 'envoi', label: 'Envoi des e-mails', icon: Send },
   { id: 'campagnes', label: 'Campagnes', icon: CalendarRange },
@@ -20,6 +23,10 @@ const tabs = [
 ] as const
 
 type TabId = (typeof tabs)[number]['id']
+
+/** Onglets qui s'enregistrent eux-mêmes (pas de bouton Enregistrer global). */
+const selfSavingTabs: TabId[] = ['apparence', 'services']
+const isTabId = (value: string | null): value is TabId => tabs.some((t) => t.id === value)
 
 const inputClass = `w-full border border-stone-200 rounded-lg px-3 py-2.5 text-sm bg-surface
   outline-none focus:border-stone-400`
@@ -60,7 +67,9 @@ export default function Settings() {
 function SettingsForm({ initial }: { initial: AppSettings }) {
   const [settings, setSettings] = useState<AppSettings>(initial)
   const [saved, setSaved] = useState<AppSettings>(initial)
-  const [tab, setTab] = useState<TabId>('apparence')
+  // L'onglet peut être ouvert directement : /settings?tab=services&service=Comptabilite
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<TabId>(isTabId(params.get('tab')) ? (params.get('tab') as TabId) : 'apparence')
   const [saving, setSaving] = useState(false)
   const notify = useToast()
 
@@ -84,7 +93,7 @@ function SettingsForm({ initial }: { initial: AppSettings }) {
         eyebrow="Outils"
         title="Configuration"
         description="Paramètres de l’organisation, de l’envoi des simulations et de la génération par IA."
-        actions={tab !== 'apparence' && (
+        actions={!selfSavingTabs.includes(tab) && (
           <>
             <Button variant="ghost" disabled={!dirty || saving} onClick={() => setSettings(saved)}>
               <RotateCcw size={16} /> Annuler
@@ -118,6 +127,8 @@ function SettingsForm({ initial }: { initial: AppSettings }) {
           description={tab === 'apparence' ? 'Préférence personnelle, appliquée immédiatement et mémorisée sur cet appareil.' : undefined}
         >
           {tab === 'apparence' && <AppearancePanel />}
+
+          {tab === 'services' && <ServiceContextPanel initialService={params.get('service') ?? undefined} />}
 
           {tab === 'organisation' && (
             <>

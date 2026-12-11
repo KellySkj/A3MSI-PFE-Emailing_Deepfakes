@@ -4,6 +4,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import Header from './Header'
 import { PageSkeleton } from '../ui/Skeleton'
+import { DATA_SOURCE_LABEL } from '../../services/api'
 
 export default function MainLayout() {
   const [collapsed, setCollapsed] = useState(false)
@@ -32,7 +33,7 @@ export default function MainLayout() {
         </main>
 
         <footer className="px-8 py-4 text-xs text-stone-400 border-t border-stone-200/70">
-          CyberAware — Prototype PFE A3MSI · Données fictives
+          CyberAware — Prototype PFE A3MSI{DATA_SOURCE_LABEL && ` · ${DATA_SOURCE_LABEL}`}
         </footer>
       </div>
     </div>

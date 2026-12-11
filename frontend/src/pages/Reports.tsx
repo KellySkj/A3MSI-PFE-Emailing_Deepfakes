@@ -56,7 +56,7 @@ export default function Reports() {
       const campaigns = await getCampaigns()
       downloadCSV(`${report.title}.csv`, [
         ['Campagne', 'Type', 'Statut', 'Destinataires', 'Délivrés', 'Clics', 'Signalements'],
-        ...campaigns.map((c) => [c.name, c.type, c.status, c.recipients, c.delivered, c.clicked, c.reported]),
+        ...campaigns.map((c) => [c.name, c.type, c.status, c.recipients, c.delivered, c.clicked, c.reported ?? 'non mesuré']),
       ])
     } else {
       notify('Génération PDF : disponible après connexion au backend', 'info')
