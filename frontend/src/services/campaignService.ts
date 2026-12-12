@@ -38,6 +38,10 @@ function sqliteToIso(value: string) {
 }
 
 function toCampaign(dto: CampaignOverviewDTO): Campaign {
+  const scheduledAt = dto.scheduled_at ? sqliteToIso(dto.scheduled_at) : null
+  // Une campagne prête avec une échéance future est affichée « Programmée »
+  const scheduledPending =
+    dto.status === 'ready' && scheduledAt !== null && new Date(scheduledAt) > new Date()
   return {
     id: dto.id,
     name: dto.titre,
@@ -45,7 +49,8 @@ function toCampaign(dto: CampaignOverviewDTO): Campaign {
     department: dto.service,
     startDate: sqliteToIso(dto.sent_at ?? dto.created_at),
     endDate: null,
-    status: statusLabels[dto.status] ?? 'Brouillon',
+    status: scheduledPending ? 'Programmée' : statusLabels[dto.status] ?? 'Brouillon',
+    scheduledAt,
     recipients: dto.total_recipients,
     delivered: dto.sent_count,
     clicked: dto.unique_clicks,
@@ -122,7 +127,12 @@ interface CampaignRowDTO {
 }
 
 function toDetail(row: CampaignRowDTO): CampaignDetail {
-  let scenario: { indices_suspects?: string[]; explication_pedagogique?: string } = {}
+  let scenario: {
+    indices_suspects?: string[]
+    explication_pedagogique?: string
+    difficulte?: string
+    theme?: string
+  } = {}
   try {
     scenario = row.scenario_json ? JSON.parse(row.scenario_json) : {}
   } catch {
@@ -138,6 +148,8 @@ function toDetail(row: CampaignRowDTO): CampaignDetail {
     text: row.email_text ?? '',
     hints: scenario.indices_suspects ?? [],
     explanation: scenario.explication_pedagogique ?? '',
+    difficulty: scenario.difficulte ?? '',
+    theme: scenario.theme ?? '',
   }
 }
 
@@ -159,10 +171,11 @@ export async function getCampaignDetail(id: number): Promise<CampaignDetail> {
  */
 export async function generateCampaign(
   service: string,
+  options: { difficulty?: string; theme?: string } = {},
 ): Promise<{ campaign: CampaignDetail; recipients: number; firstName: string | null }> {
   const { data } = await api.post<{ campaign: CampaignRowDTO; recipients: { prenom?: string }[] }>(
     '/campaigns/generate',
-    { service },
+    { service, difficulty: options.difficulty, theme: options.theme },
     { timeout: 120_000 },
   )
   return {
@@ -188,6 +201,13 @@ export async function sendCampaign(id: number): Promise<SendResult> {
     total: data.total_recipients,
     testEmail: data.test_email ?? null,
   }
+}
+
+/**
+ * PATCH /campaigns/:id/schedule : programme l'envoi (ISO 8601) ou l'annule (null).
+ */
+export async function scheduleCampaign(id: number, scheduledAt: string | null): Promise<void> {
+  await api.patch(`/campaigns/${id}/schedule`, { scheduled_at: scheduledAt })
 }
 
 /** Message d'erreur lisible à partir d'une réponse du backend. */

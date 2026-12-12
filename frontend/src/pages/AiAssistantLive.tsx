@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, Mail, Mic, RefreshCw, Sparkles, Video } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BookMarked, CheckCircle2, Loader2, Mail, Mic, RefreshCw, Sparkles, Video } from 'lucide-react'
 
 import PageHeader from '../components/ui/PageHeader'
 import Card from '../components/ui/Card'
@@ -11,8 +11,16 @@ import LoadError from '../components/ui/LoadError'
 import { PageSkeleton } from '../components/ui/Skeleton'
 import EmailPreview from '../components/campaigns/EmailPreview'
 import SendCampaign from '../components/campaigns/SendCampaign'
+import { useToast } from '../components/ui/Toast'
 import { useAsync } from '../hooks/useAsync'
 import { backendError, generateCampaign, getServices } from '../services/campaignService'
+import { saveScenarioFromCampaign } from '../services/scenarioService'
+import {
+  DIFFICULTY_LEVELS,
+  THEMES,
+  DEFAULT_DIFFICULTY,
+  DEFAULT_THEME,
+} from '../lib/scenarioOptions'
 import type { CampaignDetail, SendResult } from '../types/campaign'
 
 const channels = [
@@ -31,10 +39,15 @@ interface Generated {
 export default function AiAssistantLive() {
   const { data: services, loading, error, reload } = useAsync(getServices)
   const [chosen, setChosen] = useState('')
+  const [difficulty, setDifficulty] = useState(DEFAULT_DIFFICULTY)
+  const [theme, setTheme] = useState(DEFAULT_THEME)
   const [generating, setGenerating] = useState(false)
   const [genError, setGenError] = useState<string | null>(null)
   const [result, setResult] = useState<Generated | null>(null)
   const [sent, setSent] = useState<SendResult | null>(null)
+  const [savedToLib, setSavedToLib] = useState(false)
+  const [savingToLib, setSavingToLib] = useState(false)
+  const notify = useToast()
 
   if (error) return <LoadError onRetry={reload} />
   if (loading || !services) return <PageSkeleton />
@@ -48,12 +61,27 @@ export default function AiAssistantLive() {
     setGenerating(true)
     setGenError(null)
     setSent(null)
+    setSavedToLib(false)
     try {
-      setResult(await generateCampaign(service))
+      setResult(await generateCampaign(service, { difficulty, theme }))
     } catch (e) {
       setGenError(backendError(e, 'Impossible de générer la campagne. Vérifiez le terminal FastAPI.'))
     } finally {
       setGenerating(false)
+    }
+  }
+
+  async function handleSaveToLibrary() {
+    if (!result) return
+    setSavingToLib(true)
+    try {
+      await saveScenarioFromCampaign(result.campaign.id)
+      setSavedToLib(true)
+      notify('Scénario ajouté à la bibliothèque')
+    } catch (e) {
+      notify(backendError(e, 'Impossible d’enregistrer le scénario.'))
+    } finally {
+      setSavingToLib(false)
     }
   }
 
@@ -113,10 +141,39 @@ export default function AiAssistantLive() {
               </p>
             )}
 
-            <div className="flex justify-between items-center text-sm">
-              <span className="font-medium">Difficulté</span>
-              <Badge tone="neutral">Très avancée</Badge>
-            </div>
+            <label className="block">
+              <span className="text-sm font-medium">Thématique</span>
+              <select
+                value={theme}
+                onChange={(e) => setTheme(e.target.value)}
+                disabled={generating}
+                className="mt-2 w-full border border-stone-200 rounded-lg px-3 py-2.5 text-sm bg-surface"
+              >
+                {THEMES.map((t) => (
+                  <option key={t.key} value={t.key}>{t.label}</option>
+                ))}
+              </select>
+              <p className="text-xs text-stone-500 mt-1">
+                {THEMES.find((t) => t.key === theme)?.hint}
+              </p>
+            </label>
+
+            <label className="block">
+              <span className="text-sm font-medium">Difficulté</span>
+              <select
+                value={difficulty}
+                onChange={(e) => setDifficulty(e.target.value)}
+                disabled={generating}
+                className="mt-2 w-full border border-stone-200 rounded-lg px-3 py-2.5 text-sm bg-surface"
+              >
+                {DIFFICULTY_LEVELS.map((d) => (
+                  <option key={d.key} value={d.key}>{d.label}</option>
+                ))}
+              </select>
+              <p className="text-xs text-stone-500 mt-1">
+                {DIFFICULTY_LEVELS.find((d) => d.key === difficulty)?.hint}
+              </p>
+            </label>
 
             <Button className="w-full py-3" onClick={handleGenerate} disabled={generating || !current?.employees}>
               {generating ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
@@ -157,6 +214,12 @@ export default function AiAssistantLive() {
             </Card>
           ) : (
             <>
+              {(result.campaign.theme || result.campaign.difficulty) && (
+                <div className="flex flex-wrap gap-2">
+                  {result.campaign.theme && <Badge tone="soft">{result.campaign.theme}</Badge>}
+                  {result.campaign.difficulty && <Badge tone="neutral">{result.campaign.difficulty}</Badge>}
+                </div>
+              )}
               <EmailPreview campaign={result.campaign} previewName={result.firstName ?? 'Camille'} />
 
               {sent ? (
@@ -170,9 +233,15 @@ export default function AiAssistantLive() {
                         Les clics apparaîtront dans la page Campagnes.
                       </p>
                     </div>
-                    <Link to="/campaigns">
-                      <Button variant="secondary">Suivre les résultats <ArrowRight size={16} /></Button>
-                    </Link>
+                    <div className="flex flex-wrap gap-3 justify-end">
+                      <Button variant="ghost" onClick={handleSaveToLibrary} disabled={savingToLib || savedToLib}>
+                        {savingToLib ? <Loader2 size={16} className="animate-spin" /> : <BookMarked size={16} />}
+                        {savedToLib ? 'Dans la bibliothèque' : 'Enregistrer'}
+                      </Button>
+                      <Link to="/campaigns">
+                        <Button variant="secondary">Suivre les résultats <ArrowRight size={16} /></Button>
+                      </Link>
+                    </div>
                   </div>
                 </Card>
               ) : (
@@ -183,6 +252,10 @@ export default function AiAssistantLive() {
                       ou plus tard depuis la page Campagnes.
                     </div>
                     <div className="flex flex-wrap gap-3 justify-end items-start">
+                      <Button variant="ghost" onClick={handleSaveToLibrary} disabled={savingToLib || savedToLib}>
+                        {savingToLib ? <Loader2 size={16} className="animate-spin" /> : <BookMarked size={16} />}
+                        {savedToLib ? 'Dans la bibliothèque' : 'Enregistrer'}
+                      </Button>
                       <Button variant="secondary" onClick={handleGenerate}>
                         <RefreshCw size={16} /> Régénérer
                       </Button>

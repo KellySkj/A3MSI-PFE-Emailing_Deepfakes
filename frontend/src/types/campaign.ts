@@ -2,6 +2,7 @@
 export type CampaignStatus =
   | 'Brouillon'
   | 'Prête'
+  | 'Programmée'
   | 'Envoi en cours'
   | 'Envoyée'
   | 'Échec'
@@ -16,6 +17,8 @@ export interface Campaign {
   /** Fin de la période de mesure (absente pour les campagnes réelles pour l'instant) */
   endDate: string | null
   status: CampaignStatus
+  /** Date d'envoi programmée (ISO), ou null si non programmée */
+  scheduledAt: string | null
   recipients: number
   delivered: number
   /** Nombre de personnes ayant cliqué au moins une fois */
@@ -33,6 +36,7 @@ export interface CampaignOverviewDTO {
   service: string
   status: 'draft' | 'ready' | 'sending' | 'sent' | 'failed'
   created_at: string
+  scheduled_at: string | null
   sent_at: string | null
   total_recipients: number
   sent_count: number
@@ -52,6 +56,10 @@ export interface CampaignDetail {
   /** Indices et explication générés par Gemini (affichés après un clic) */
   hints: string[]
   explanation: string
+  /** Niveau de difficulté choisi (libellé), ex. « Avancé » */
+  difficulty: string
+  /** Thématique choisie (libellé), ex. « Facture / fournisseur » */
+  theme: string
 }
 
 /** Bilan renvoyé par POST /campaigns/:id/send */

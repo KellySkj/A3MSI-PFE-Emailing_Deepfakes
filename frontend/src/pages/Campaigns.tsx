@@ -33,12 +33,17 @@ import type { Campaign, CampaignStatus } from '../types/campaign'
 const statusTone: Record<CampaignStatus, BadgeTone> = {
   'Brouillon': 'neutral',
   'Prête': 'soft',
+  'Programmée': 'info',
   'Envoi en cours': 'info',
   'Envoyée': 'neutral',
   'Échec': 'accent',
 }
 
-const statuses = ['Toutes', 'Prête', 'Envoi en cours', 'Envoyée', 'Échec'] as const
+const statuses = ['Toutes', 'Prête', 'Programmée', 'Envoi en cours', 'Envoyée', 'Échec'] as const
+
+/** Date + heure locales, pour les échéances programmées. */
+const formatDateTime = (iso: string) =>
+  new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
 
 /** Date d'envoi (ou de création), suivie de la fin de période si elle existe. */
 const period = (c: Campaign) =>
@@ -196,6 +201,12 @@ export default function Campaigns() {
                 Cette campagne n’a pas encore été envoyée : vérifiez le mail puis lancez l’envoi ci-dessous.
               </div>
             )}
+            {selected.status === 'Programmée' && selected.scheduledAt && (
+              <div className="mb-5 pl-4 border-l-2 border-petrol text-stone-600 text-sm">
+                Envoi programmé pour le <strong>{formatDateTime(selected.scheduledAt)}</strong>.
+                Il partira automatiquement si le serveur est en marche à cette heure-là.
+              </div>
+            )}
             {selected.status === 'Échec' && (
               <div className="mb-5 pl-4 border-l-2 border-brand-500 text-stone-600 text-sm">
                 L’envoi a échoué pour une partie des destinataires. Consultez les journaux du serveur.
@@ -240,7 +251,7 @@ export default function Campaigns() {
               ))}
             </div>
 
-            {selected.status === 'Prête' && !isMocked('campaigns') && (
+            {(selected.status === 'Prête' || selected.status === 'Programmée') && !isMocked('campaigns') && (
               <ReadyCampaignActions key={selected.id} campaign={selected} onSent={reload} />
             )}
           </>

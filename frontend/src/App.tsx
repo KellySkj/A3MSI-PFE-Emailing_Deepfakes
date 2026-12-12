@@ -13,6 +13,7 @@ const Users = lazy(() => import('./pages/Users'))
 const Training = lazy(() => import('./pages/Training'))
 const Reports = lazy(() => import('./pages/Reports'))
 const AiAssistant = lazy(() => import('./pages/AiAssistant'))
+const Library = lazy(() => import('./pages/Library'))
 const Settings = lazy(() => import('./pages/Settings'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
@@ -30,6 +31,7 @@ export default function App() {
             <Route path="training" element={<Training />} />
             <Route path="reports" element={<Reports />} />
             <Route path="ai" element={<AiAssistant />} />
+            <Route path="library" element={<Library />} />
             <Route path="settings" element={<Settings />} />
             <Route path="*" element={<NotFound />} />
           </Route>

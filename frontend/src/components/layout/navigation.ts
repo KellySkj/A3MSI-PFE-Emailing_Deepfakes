@@ -7,6 +7,7 @@ import {
   FileText,
   Settings,
   Sparkles,
+  BookMarked,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -25,6 +26,7 @@ export const navigation: NavItem[] = [
   { name: 'Sensibilisation', path: '/training', icon: GraduationCap, section: 'Organisation' },
   { name: 'Rapports', path: '/reports', icon: FileText, section: 'Organisation' },
   { name: 'Assistant IA', path: '/ai', icon: Sparkles, section: 'Outils' },
+  { name: 'Bibliothèque', path: '/library', icon: BookMarked, section: 'Outils' },
   { name: 'Configuration', path: '/settings', icon: Settings, section: 'Outils' },
 ]
 
